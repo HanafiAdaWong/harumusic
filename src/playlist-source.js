@@ -357,5 +357,6 @@ module.exports = {
   parsePlaylistUrl,
   getPlaylistMetadata,
   readAudioCatalog,
+  resolveCatalogAudio,
   resolvePlaylist
 };

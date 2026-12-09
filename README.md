@@ -4,9 +4,9 @@ Bot musik Discord berbasis Node.js dengan antrean terpisah per server, kontrol s
 
 ## Batasan sumber audio
 
-Spotify API hanya menyediakan metadata, bukan stream audio. Playlist Spotify menggunakan adapter REST milik Anda melalui `LICENSED_AUDIO_API_URL`; adapter meminta sumber audio untuk setiap track, mempertahankan urutan playlist, dan melewati hasil yang tidak valid. Provider API harus hanya mengembalikan audio yang benar-benar berhak diputar/didistribusikan ke anggota Discord voice channel. Flag izin dan informasi lisensi dalam respons adalah pernyataan provider Anda, bukan verifikasi legal otomatis oleh bot.
+Spotify API hanya menyediakan metadata, bukan stream audio. Playlist Spotify dapat memakai file/stream berizin yang dipetakan per track di `data/audio-catalog.json`, atau adapter REST milik Anda melalui `LICENSED_AUDIO_API_URL` untuk track yang belum dipetakan. Urutan playlist dipertahankan dan track tanpa sumber yang valid dilewati. File, stream, atau provider harus benar-benar mengizinkan pemutaran di Discord voice channel. Informasi lisensi adalah pernyataan pemilik katalog/provider, bukan verifikasi legal otomatis oleh bot.
 
-Tanpa endpoint provider dan respons yang cocok dengan kontrak di bawah, `/play` playlist Spotify tidak akan memasukkan track ke queue. Bot tidak memakai hasil pencarian YouTube atau metadata Spotify sebagai audio stream. Playlist YouTube masih memakai pemetaan katalog audio seperti sebelumnya. File lokal berizin dan stream HTTPS langsung yang host-nya tercantum di `ALLOWED_AUDIO_HOSTS` juga tetap didukung.
+Bot tidak memakai hasil pencarian YouTube atau metadata Spotify sebagai audio stream. Track playlist Spotify yang tidak memiliki pemetaan lokal atau hasil provider berizin tidak dimasukkan ke antrean. Playlist YouTube memakai pemetaan katalog audio. File lokal berizin dan stream HTTPS langsung yang host-nya tercantum di `ALLOWED_AUDIO_HOSTS` juga didukung.
 
 ## Persiapan
 
@@ -18,7 +18,7 @@ Tanpa endpoint provider dan respons yang cocok dengan kontrak di bawah, `/play` 
    ```env
    DISCORD_TOKEN=token_bot_anda
    CLIENT_ID=application_id_anda
-   ALLOWED_AUDIO_HOSTS=radio.domain-anda.com,resolver.domain-anda.com,cdn.domain-anda.com
+   ALLOWED_AUDIO_HOSTS=cdn.domain-anda.com,resolver.domain-anda.com
    SPOTIFY_CLIENT_ID=client_id_spotify
    SPOTIFY_CLIENT_SECRET=client_secret_spotify
    YOUTUBE_API_KEY=api_key_youtube
@@ -26,10 +26,10 @@ Tanpa endpoint provider dan respons yang cocok dengan kontrak di bawah, `/play` 
    LICENSED_AUDIO_API_TOKEN=token_provider_opsional
    ```
 
-   Masukkan hostname persis untuk endpoint resolver dan host stream; hanya gunakan host yang Anda percaya/berwenang gunakan. `LICENSED_AUDIO_API_TOKEN` opsional dan dikirim sebagai Bearer token. Jangan bagikan token dan jangan masukkan `.env` ke repository.
+   Nilai host di atas hanya contoh; ganti dengan hostname resolver/CDN yang benar-benar Anda gunakan. API provider bersifat opsional jika semua track yang dibutuhkan sudah dipetakan ke file lokal. `LICENSED_AUDIO_API_TOKEN` opsional dan dikirim sebagai Bearer token. Jangan bagikan token dan jangan masukkan `.env` ke repository.
 
    Spotify API hanya digunakan untuk metadata playlist, bukan audio. Endpoint Spotify [Get Playlist Items](https://developer.spotify.com/documentation/web-api/reference/get-playlists-items) saat ini menyatakan bahwa tracklist hanya dapat diakses untuk playlist milik pengguna yang terautentikasi atau playlist yang ia kolaborasikan. Karena itu playlist publik milik orang lain dapat ditolak Spotify (misalnya HTTP 403); Client Credentials tidak menjamin akses. Bot menampilkan error API tersebut dan tidak mengklaim playlist berhasil diimpor. Untuk YouTube, aktifkan YouTube Data API v3 pada Google Cloud project.
-5. Implementasikan endpoint provider agar menerima satu track per request. Adapter mengirim `POST` JSON ke URL `LICENSED_AUDIO_API_URL` dengan bentuk:
+5. Jika memakai provider, implementasikan endpoint agar menerima satu track per request. Adapter mengirim `POST` JSON ke URL `LICENSED_AUDIO_API_URL` dengan bentuk:
 
    ```json
    {
@@ -73,12 +73,19 @@ Tanpa endpoint provider dan respons yang cocok dengan kontrak di bawah, `/play` 
    ```
 
    `authorizedForDiscord` hanya boleh `true` jika pemegang hak/provider memang memberi izin untuk penggunaan tersebut. Bot memeriksa ID Spotify, format lisensi, HTTPS, dan host stream yang diizinkan, tetapi tidak dapat mengaudit kebenaran izin. Endpoint harus mengembalikan URL stream langsung, bukan halaman web atau URL Spotify.
-6. Untuk playlist YouTube, siapkan `data/audio-catalog.json` dengan pasangan ID video dan file atau stream audio berizin. File contoh `audio-catalog.example.json` disalin otomatis saat pertama kali playlist YouTube diminta. Untuk file lokal, taruh audio di `data/audio/` dan gunakan path relatif terhadap folder tersebut:
+6. Untuk playlist Spotify atau YouTube, siapkan `data/audio-catalog.json` dengan pasangan ID track/video dan file atau stream audio berizin. File contoh `audio-catalog.example.json` disalin otomatis saat playlist pertama kali diminta. Untuk file lokal, taruh audio di `data/audio/` dan gunakan path relatif terhadap folder tersebut:
 
    ```json
    {
      "spotify": {
-       "SPOTIFY_TRACK_ID": { "file": "lagu-1.mp3" }
+       "SPOTIFY_TRACK_ID": {
+         "file": "lagu-1.mp3",
+         "rights": {
+           "authorizedForDiscord": true,
+           "licenseName": "Izin pemegang hak",
+           "licenseUrl": "https://domain-anda.com/licenses/lagu-1"
+         }
+       }
      },
      "youtube": {
        "YOUTUBE_VIDEO_ID": { "url": "https://cdn.domain-anda.com/lagu-1.mp3" }
@@ -86,7 +93,7 @@ Tanpa endpoint provider dan respons yang cocok dengan kontrak di bawah, `/play` 
    }
    ```
 
-   Untuk URL, alamat harus HTTPS, berupa stream langsung, dan host-nya harus cocok persis dengan `ALLOWED_AUDIO_HOSTS`. File lokal harus berada di `data/audio/`. `data/` tidak dimasukkan ke Git.
+   `SPOTIFY_TRACK_ID` adalah ID track Spotify, bukan ID playlist. Setiap entri Spotify wajib menyatakan hak Discord dan informasi lisensinya; track tanpa pemetaan akan dicoba lewat API provider jika dikonfigurasi, atau dilewati. Untuk URL, alamat harus HTTPS, berupa stream langsung, dan host-nya harus cocok persis dengan `ALLOWED_AUDIO_HOSTS`. File lokal harus berada di `data/audio/`. `data/` tidak dimasukkan ke Git.
 
 ## Menjalankan di Windows
 
@@ -131,3 +138,20 @@ npm test
 ```
 
 Dashboard menggunakan token bearer sederhana, bukan login Discord OAuth2. Untuk penggunaan publik, tambahkan OAuth2 Discord, HTTPS, dan kontrol akses yang sesuai sebelum mengekspos dashboard ke jaringan publik.
+
+## Pemutar musik Android (PWA)
+
+`public/player.html` adalah pemutar musik lokal yang dapat dipasang sebagai aplikasi web progresif (PWA) dari Chrome Android. Buka alamat HTTPS proyek di perangkat, pilih **Tambah lagu** untuk mengimpor file audio, lalu gunakan menu Chrome **Tambahkan ke layar utama** atau tombol **Pasang aplikasi**. Koleksi disimpan di penyimpanan browser perangkat dan dapat diputar offline.
+
+Pemutar ini bukan APK native dan tidak menyediakan streaming katalog Spotify/YouTube. Pengguna harus memilih file audio miliknya sendiri; file tidak diunggah ke server. Agar dapat dibuka dari ponsel, host aplikasi di alamat HTTPS yang bisa diakses perangkat. Dashboard yang hanya bind ke `127.0.0.1` hanya tersedia di komputer host.
+
+## Aplikasi Android native
+
+Proyek Kotlin/Jetpack Compose terpisah dari bot Discord tersedia di [android/](./android/). Tahap awal mendukung pemutaran file lokal melalui Android Media3, antrean lokal, pencarian koleksi, favorit, serta kontrol media latar/notification. Build debug APK dari PowerShell:
+
+```powershell
+cd android
+.\gradlew.bat assembleDebug
+```
+
+APK berada di `android/app/build/outputs/apk/debug/app-debug.apk`. Pencarian online dari aplikasi Android membuka hasil di aplikasi resmi Spotify atau YouTube Music; audio diputar di aplikasi tersebut, bukan di HaruMusic. Pemutaran katalog online di dalam HaruMusic masih memerlukan provider berlisensi dan API yang sesuai.

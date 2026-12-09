@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0B1220">
+    <meta name="description" content="Pemutar musik lokal HaruMusic untuk koleksi audio Anda.">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" href="./icons/harumusic-192.png" type="image/png">
+    <title>HaruMusic</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+        color: #f8f6f7;
+        background: #0B1220;
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+        --muted: #aaa6ad;
+        --border: #ffffff19;
+        --accent: #3B9CFF;
+      }
+      * { box-sizing: border-box; }
+      body {
+        min-height: 100svh;
+        margin: 0;
+        background:
+          radial-gradient(ellipse at 13% 14%, #203F5DA8 0, transparent 38%),
+          radial-gradient(ellipse at 95% 100%, #173A608C 0, transparent 42%),
+          #0B1220;
+      }
+      button, input { font: inherit; }
+      button { color: inherit; cursor: pointer; }
+      button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+      [hidden] { display: none !important; }
+      .app-shell {
+        display: flex;
+        width: min(100%, 430px);
+        min-height: 100svh;
+        flex-direction: column;
+        justify-content: center;
+        gap: 14px;
+        margin: 0 auto;
+        padding: max(14px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
+      }
+      .app-header { display: flex; min-height: 34px; align-items: center; justify-content: space-between; gap: 12px; padding: 0 3px; }
+      .brand { display: flex; align-items: center; gap: 9px; }
+      .brand-mark { display: block; width: 38px; height: 38px; border-radius: 10px; background: #000; object-fit: cover; }
+      h1 { margin: 0; font-size: 15px; font-weight: 650; letter-spacing: .01em; }
+      .install { min-height: 34px; border: 1px solid var(--border); border-radius: 999px; background: #ffffff12; padding: 0 13px; font-size: 12px; font-weight: 650; }
+      .install:hover, .output-button:hover { background: #ffffff20; }
+      .player {
+        position: relative;
+        width: 100%;
+        border: 1px solid #ffffff20;
+        border-radius: 36px;
+        background: linear-gradient(150deg, #1C2734F5, #182330F8 55%, #1B2A38F7);
+        padding: 16px 20px 18px;
+        box-shadow: 0 28px 80px #0008, inset 0 1px #ffffff0b;
+        backdrop-filter: blur(22px);
+      }
+      .artwork {
+        position: relative;
+        display: grid;
+        width: 100%;
+        aspect-ratio: 1;
+        overflow: hidden;
+        place-items: center;
+        border: 1px solid #ffffff18;
+        border-radius: 23px;
+        appearance: none;
+        padding: 0;
+        color: inherit;
+        cursor: pointer;
+        background:
+          radial-gradient(ellipse at 74% 26%, #4CA6FF57 0, transparent 25%),
+          radial-gradient(ellipse at 22% 72%, #387DD752 0, transparent 34%),
+          linear-gradient(145deg, #294967 0%, #202D40 43%, #163B61 100%);
+        box-shadow: 0 10px 30px #0005;
+      }
+      .artwork::before, .artwork::after { position: absolute; content: ""; pointer-events: none; }
+      .artwork::before {
+        inset: 9% 12%;
+        border: 1px solid #ffffff1a;
+        border-radius: 48% 48% 18% 18%;
+        transform: rotate(-8deg);
+      }
+      .artwork::after {
+        width: 62%;
+        height: 62%;
+        border-radius: 50%;
+        background: #71B5FF0B;
+        box-shadow: 0 0 90px 35px #71B5FF0B;
+      }
+      .cover-image { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .artwork-mark {
+        position: relative;
+        z-index: 1;
+        color: #fff9;
+        font-family: Georgia, serif;
+        font-size: clamp(96px, 32vw, 150px);
+        font-weight: 400;
+        line-height: 1;
+        text-shadow: 0 10px 30px #0005;
+      }
+      .artwork-caption { position: absolute; z-index: 1; right: 18px; bottom: 15px; color: #ffffff9e; font-size: 9px; font-weight: 700; letter-spacing: .22em; }
+      .track-info { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 17px 1px 14px; }
+      .track-copy { min-width: 0; }
+      .now-playing-title { overflow: hidden; font-size: 17px; font-weight: 700; letter-spacing: -.025em; text-overflow: ellipsis; white-space: nowrap; }
+      .now-playing-artist { overflow: hidden; margin-top: 3px; color: var(--muted); font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+      .icon-button { display: grid; flex: 0 0 auto; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #f6f3f5; font-size: 19px; }
+      .icon-button:hover { background: #ffffff12; }
+      .more-button { color: #ccc7cf; font-size: 20px; letter-spacing: .1em; }
+      .more-menu {
+        position: absolute;
+        z-index: 3;
+        top: 45px;
+        right: 0;
+        width: 205px;
+        overflow: hidden;
+        border: 1px solid #ffffff24;
+        border-radius: 16px;
+        background: #25313FF5;
+        box-shadow: 0 14px 36px #0008;
+        padding: 5px;
+      }
+      .menu-action { display: flex; width: 100%; min-height: 42px; align-items: center; justify-content: space-between; border: 0; border-radius: 11px; background: transparent; padding: 0 10px; text-align: left; }
+      .menu-action:hover, .menu-action.selected { background: #ffffff12; }
+      .menu-state { color: #83C1FF; font-size: 11px; }
+      .seek-row { display: grid; grid-template-columns: 35px minmax(0, 1fr) 35px; align-items: center; gap: 8px; margin: 0; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+      input[type="range"] { --range-fill: 0%; display: block; width: 100%; height: 20px; appearance: none; background: transparent; cursor: pointer; }
+      input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 999px; background: linear-gradient(to right, var(--accent) var(--range-fill), #ffffff35 var(--range-fill)); }
+      input[type="range"]::-moz-range-track { height: 4px; border-radius: 999px; background: #ffffff35; }
+      input[type="range"]::-moz-range-progress { height: 4px; border-radius: 999px; background: var(--accent); }
+      input[type="range"]::-webkit-slider-thumb { width: 10px; height: 10px; margin-top: -3px; appearance: none; border: 0; border-radius: 50%; background: #fff; opacity: 0; }
+      input[type="range"]:focus::-webkit-slider-thumb, input[type="range"]:active::-webkit-slider-thumb { opacity: 1; }
+      input[type="range"]::-moz-range-thumb { width: 10px; height: 10px; border: 0; border-radius: 50%; background: #fff; }
+      .time-start { text-align: left; }
+      .time-end { text-align: right; }
+      .transport { display: grid; grid-template-columns: 1fr 54px 72px 54px 1fr; align-items: center; margin: 11px -3px 7px; }
+      .transport .icon-button { width: 48px; height: 52px; justify-self: center; font-size: 24px; }
+      .transport .favorite { justify-self: start; color: #d4ced5; font-size: 25px; }
+      .transport .favorite[aria-pressed="true"] { color: #65b2ff; }
+      .transport .play { width: 64px; height: 64px; font-size: 35px; }
+      .volume-row { display: grid; grid-template-columns: 23px minmax(0, 1fr) 23px; align-items: center; gap: 10px; margin: 4px 5px 9px; color: #c9c4ca; }
+      .volume-row input[type="range"] { --range-fill: 65%; }
+      .speaker { font-size: 13px; text-align: center; }
+      .output-row { display: flex; justify-content: center; margin-top: 3px; }
+      .output-button { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 8px; border: 1px solid #ffffff15; border-radius: 999px; background: #ffffff12; padding: 0 16px; color: #fff; font-size: 12px; font-weight: 700; }
+      .output-icon { font-size: 14px; }
+      .notice { min-height: 0; margin: 9px 2px 0; color: var(--muted); font-size: 11px; line-height: 1.4; text-align: center; }
+      .notice:empty { display: none; }
+      .notice.error { color: #ff9aa6; }
+      .notice.success { color: #9de0b5; }
+      .library-panel { overflow: hidden; border: 1px solid #ffffff1a; border-radius: 19px; background: #182331cc; }
+      .library-panel summary { display: flex; min-height: 52px; align-items: center; justify-content: space-between; padding: 0 16px; cursor: pointer; font-size: 13px; font-weight: 650; list-style: none; }
+      .library-panel summary::-webkit-details-marker { display: none; }
+      .library-panel summary::after { color: var(--muted); content: "+"; font-size: 20px; font-weight: 400; }
+      .library-panel[open] summary::after { content: "−"; }
+      .library-content { border-top: 1px solid #ffffff14; padding: 12px; }
+      .library-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+      .track-count { color: var(--muted); font-size: 11px; font-weight: 400; }
+      .add-button { min-height: 36px; border: 1px solid #ffffff1d; border-radius: 999px; background: #ffffff10; padding: 0 12px; font-size: 11px; font-weight: 650; }
+      .add-button:hover { background: #ffffff1c; }
+      .search { width: 100%; height: 40px; margin-bottom: 10px; border: 1px solid #ffffff18; border-radius: 11px; outline: none; background: #101A28AA; color: inherit; padding: 0 12px; font-size: 12px; }
+      .search:focus { border-color: #65b2ff; }
+      .track-list { display: grid; max-height: 260px; gap: 5px; overflow-y: auto; }
+      .track { display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 58px; padding: 7px 8px; border: 1px solid transparent; border-radius: 12px; background: #ffffff08; }
+      .track.active { border-color: #65b2ff44; background: #65b2ff12; }
+      .track-art { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 9px; background: linear-gradient(145deg, #43566c, #26384b); color: #b7dcff; font-size: 17px; }
+      .track-title { overflow: hidden; font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+      .track-meta { overflow: hidden; margin-top: 3px; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+      .track-actions { display: flex; align-items: center; }
+      .track-actions .icon-button { width: 34px; height: 34px; font-size: 15px; }
+      .remove { color: #c4bdc4; }
+      .empty { padding: 17px 12px; color: var(--muted); font-size: 12px; line-height: 1.5; text-align: center; }
+      .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+      @media (max-height: 760px) and (min-width: 431px) {
+        .app-shell { justify-content: flex-start; }
+        .artwork { max-height: min(38vh, 330px); }
+      }
+      @media (max-width: 360px) {
+        .app-shell { padding-right: 11px; padding-left: 11px; }
+        .player { border-radius: 30px; padding: 13px 15px 15px; }
+        .artwork { border-radius: 19px; }
+        .transport { grid-template-columns: 1fr 48px 64px 48px 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="app-header">
+        <div class="brand">
+          <img class="brand-mark" src="./icons/harumusic-192.png" alt="">
+          <h1>HaruMusic</h1>
+        </div>
+        <button id="install-button" class="install" type="button" hidden>Pasang aplikasi</button>
+      </header>
+
+      <section class="player" aria-label="Kontrol pemutar">
+        <button id="artwork-button" class="artwork" type="button" aria-label="Pilih sampul lagu" title="Pilih sampul dari foto perangkat">
+          <img id="cover-image" class="cover-image" alt="" hidden>
+          <span id="artwork-mark" class="artwork-mark" aria-hidden="true">♫</span>
+          <span id="artwork-caption" class="artwork-caption" aria-hidden="true">HARUMUSIC · LOCAL</span>
+        </button>
+        <div class="track-info">
+          <div class="track-copy">
+            <div id="now-title" class="now-playing-title">Pilih lagu untuk diputar</div>
+            <div id="now-artist" class="now-playing-artist">Koleksi lokal</div>
+          </div>
+          <button id="more-button" class="icon-button more-button" type="button" aria-label="Opsi pemutar" aria-expanded="false" aria-controls="more-menu">···</button>
+          <div id="more-menu" class="more-menu" hidden>
+            <button id="shuffle-button" class="menu-action" type="button" aria-label="Acak mati" aria-pressed="false">
+              <span>Acak lagu</span><span id="shuffle-state" class="menu-state">Mati</span>
+            </button>
+            <button id="repeat-button" class="menu-action" type="button" aria-label="Ulang mati" aria-pressed="false">
+              <span>Ulang lagu</span><span id="repeat-state" class="menu-state">Mati</span>
+            </button>
+          </div>
+        </div>
+        <div class="seek-row">
+          <span id="elapsed" class="time-start">0:00</span>
+          <input id="seek" type="range" min="0" max="0" value="0" step="1" aria-label="Posisi lagu">
+          <span id="duration" class="time-end">-0:00</span>
+        </div>
+        <div class="transport">
+          <button id="favorite-button" class="icon-button favorite" type="button" aria-label="Sukai lagu" aria-pressed="false" title="Sukai">☆</button>
+          <button id="previous-button" class="icon-button" type="button" aria-label="Lagu sebelumnya" title="Sebelumnya">⏮</button>
+          <button id="play-button" class="icon-button play" type="button" aria-label="Putar" title="Putar">▶</button>
+          <button id="next-button" class="icon-button" type="button" aria-label="Lagu berikutnya" title="Berikutnya">⏭</button>
+          <span aria-hidden="true"></span>
+        </div>
+        <div class="volume-row">
+          <span class="speaker" aria-hidden="true">◖</span>
+          <input id="volume" type="range" min="0" max="100" value="65" aria-label="Volume">
+          <span class="speaker" aria-hidden="true">◖))</span>
+        </div>
+        <div class="output-row">
+          <button id="output-button" class="output-button" type="button" aria-label="Keluaran audio: perangkat ini">
+            <span class="output-icon" aria-hidden="true">▣</span><span>Perangkat ini</span>
+          </button>
+        </div>
+        <p id="notice" class="notice" role="status" aria-live="polite"></p>
+      </section>
+
+      <details id="library-panel" class="library-panel">
+        <summary>Koleksi musik <span id="track-count" class="track-count">(0)</span></summary>
+        <div class="library-content">
+          <div class="library-head">
+            <span class="track-count">File audio di perangkat ini</span>
+            <button id="add-button" class="add-button" type="button">＋ Tambah lagu</button>
+            <input id="file-picker" type="file" accept="audio/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.opus" multiple hidden>
+          </div>
+          <label>
+            <span class="sr-only">Cari lagu di koleksi</span>
+            <input id="search" class="search" type="search" placeholder="Cari lagu atau nama file" autocomplete="off">
+          </label>
+          <div id="track-list" class="track-list" aria-live="polite"></div>
+        </div>
+      </details>
+    </main>
+    <input id="cover-picker" type="file" accept="image/*" hidden>
+    <audio id="audio" preload="metadata" playsinline></audio>
+    <script src="./player.js" defer></script>
+  </body>
+</html>

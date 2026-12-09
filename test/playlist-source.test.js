@@ -90,7 +90,7 @@ test("imports Spotify metadata through pagination without an audio catalog", asy
   );
 });
 
-test("does not allow Spotify playlists to resolve audio through the manual catalog", async () => {
+test("keeps Spotify catalog resolution in the rights-checking audio source path", async () => {
   await assert.rejects(
     resolvePlaylist("https://open.spotify.com/playlist/playlist1234567890", {
       catalog: { spotify: {}, youtube: {} }
@@ -164,10 +164,141 @@ test("resolves Spotify playlist items in original order and skips unresolved tra
   assert.equal(tracks[0].license, "Provider-confirmed license");
 });
 
-test("fails explicitly when no licensed Spotify audio resolver is configured", async () => {
+test("resolves Spotify playlist tracks from licensed local catalog files", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "ada-spotify-catalog-"));
+  const audioDir = path.join(dataDir, "audio");
+  fs.mkdirSync(audioDir, { recursive: true });
+  fs.writeFileSync(path.join(audioDir, "one.mp3"), "licensed audio one");
+  fs.writeFileSync(path.join(audioDir, "three.mp3"), "licensed audio three");
+  const catalogPath = path.join(dataDir, "audio-catalog.json");
+  const spotifyTracks = [
+    { id: "trackOne123456", name: "Track One", artists: [{ name: "Artist One" }], duration_ms: 60000 },
+    { id: "trackTwo123456", name: "Track Two", artists: [{ name: "Artist Two" }], duration_ms: 70000 },
+    { id: "trackThree123456", name: "Track Three", artists: [{ name: "Artist Three" }], duration_ms: 80000 }
+  ];
+  const rights = {
+    authorizedForDiscord: true,
+    licenseName: "Permission from rights holder",
+    licenseUrl: "https://rights.example.com/licenses/music"
+  };
+  fs.writeFileSync(catalogPath, JSON.stringify({
+    spotify: {
+      trackOne123456: { file: "one.mp3", rights },
+      trackThree123456: { file: "three.mp3", rights }
+    },
+    youtube: {}
+  }));
+  const fetchImpl = async (url) => {
+    if (String(url).includes("accounts.spotify.com")) {
+      return jsonResponse({ access_token: "test-access-token" });
+    }
+    return jsonResponse({
+      total: spotifyTracks.length,
+      items: spotifyTracks.map((track) => ({ item: track }))
+    });
+  };
+
+  try {
+    const tracks = await resolveTracks(
+      "https://open.spotify.com/playlist/playlist1234567890",
+      [],
+      "Requester",
+      {
+        fetchImpl,
+        spotifyClientId: "test-client",
+        spotifyClientSecret: "test-secret",
+        audioCatalogPath: catalogPath,
+        dataDir
+      }
+    );
+
+    assert.deepEqual(tracks.map((track) => track.title), ["Track One", "Track Three"]);
+    assert.deepEqual(tracks.map((track) => track.source), ["local", "local"]);
+    assert.equal(tracks[0].playlistInfo.unmatched, 1);
+    assert.equal(tracks[0].playlistInfo.failedTracks[0].playlistIndex, 1);
+    assert.equal(tracks[0].license, rights.licenseName);
+
+    const audio = await openAudioStream(tracks[0]);
+    const chunks = [];
+    for await (const chunk of audio.stream) chunks.push(chunk);
+    assert.equal(Buffer.concat(chunks).toString(), "licensed audio one");
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test("does not play Spotify catalog tracks without explicit Discord rights", async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).includes("accounts.spotify.com")) {
+      return jsonResponse({ access_token: "test-access-token" });
+    }
+    return jsonResponse({
+      total: 1,
+      items: [{
+        item: {
+          id: "spotifyTrack123456",
+          name: "Track",
+          artists: [{ name: "Artist" }],
+          duration_ms: 60000
+        }
+      }]
+    });
+  };
+
   await assert.rejects(
-    resolveTracks("https://open.spotify.com/playlist/playlist1234567890"),
-    /LICENSED_AUDIO_API_URL/
+    resolveTracks(
+      "https://open.spotify.com/playlist/playlist1234567890",
+      [],
+      null,
+      {
+        fetchImpl,
+        spotifyClientId: "test-client",
+        spotifyClientSecret: "test-secret",
+        catalog: {
+          spotify: {
+            spotifyTrack123456: {
+              file: "track.mp3",
+              rights: { authorizedForDiscord: false }
+            }
+          }
+        }
+      }
+    ),
+    /Tidak ada stream audio berizin yang valid/
+  );
+});
+
+test("fails explicitly when Spotify tracks have neither catalog audio nor a provider", async () => {
+  const fetchImpl = async (url) => {
+    if (String(url).includes("accounts.spotify.com")) {
+      return jsonResponse({ access_token: "test-access-token" });
+    }
+    return jsonResponse({
+      total: 1,
+      items: [{
+        item: {
+          id: "spotifyTrack123456",
+          name: "Track",
+          artists: [{ name: "Artist" }],
+          duration_ms: 60000
+        }
+      }]
+    });
+  };
+
+  await assert.rejects(
+    resolveTracks(
+      "https://open.spotify.com/playlist/playlist1234567890",
+      [],
+      null,
+      {
+        fetchImpl,
+        spotifyClientId: "test-client",
+        spotifyClientSecret: "test-secret",
+        catalog: { spotify: {}, youtube: {} }
+      }
+    ),
+    /LICENSED_AUDIO_API_URL belum dikonfigurasi/
   );
 });
 
@@ -284,7 +415,7 @@ test("rejects provider results without explicit Discord playback rights", async 
         })
       }
     ),
-    /tidak mengembalikan stream berizin yang valid/
+    /Tidak ada stream audio berizin yang valid/
   );
 });
 

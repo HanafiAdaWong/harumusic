@@ -15,6 +15,8 @@
       h1 { margin: 0; font-size: clamp(26px, 5vw, 38px); letter-spacing: -.04em; }
       .sub { margin: 6px 0 0; color: #aaa1a0; }
       .card { padding: clamp(22px, 5vw, 38px); border: 1px solid #373034; border-radius: 24px; background: #1b191cdd; box-shadow: 0 24px 80px #0006; }
+      .player-link { display: inline-flex; min-height: 44px; align-items: center; margin-bottom: 20px; padding: 0 16px; border: 1px solid #8e2938; border-radius: 12px; background: #63202b; color: #fff; font-weight: 700; text-decoration: none; }
+      .player-link:hover { background: #7b2936; }
       .status { display: flex; align-items: center; gap: 10px; color: #c6bdba; }
       .dot { width: 10px; height: 10px; border-radius: 50%; background: #d3a047; box-shadow: 0 0 14px currentColor; }
       .dot.online { background: #50cf91; }
@@ -54,6 +56,7 @@
         </div>
       </header>
       <section class="card" aria-live="polite">
+        <a class="player-link" href="/player.html">Buka pemutar musik HaruMusic</a>
         <div class="status"><span id="dot" class="dot"></span><span id="status">Menghubungkan...</span></div>
         <div class="grid">
           <div class="metric"><strong id="servers">—</strong><span>Server Discord</span></div>
