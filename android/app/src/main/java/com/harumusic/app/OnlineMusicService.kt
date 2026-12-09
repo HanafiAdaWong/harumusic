@@ -33,7 +33,7 @@ data class OnlineTrack(
 }
 
 object OnlineMusicService {
-    private const val BASE_URL = "http://127.0.0.1:3000/api"
+    private const val BASE_URL = "http://78.154.103.19:13793/api"
 
     suspend fun getTrendingTracks(limit: Int = 25): List<OnlineTrack> = withContext(Dispatchers.IO) {
         val url = "$BASE_URL/trending"
