@@ -1,4 +1,4 @@
-# HaruMusic Android
+    # HaruMusic Android
 
 This is the native Android application module. It is separate from the existing Discord bot and Node.js dashboard.
 

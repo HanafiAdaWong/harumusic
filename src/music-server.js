@@ -4,7 +4,11 @@ const { Ytdl } = require('@distube/ytdl-core');
 const ytdl = new Ytdl();
 
 const app = express();
-const PORT = process.env.MUSIC_API_PORT || 3000;
+const PORT = process.env.PORT || process.env.SERVER_PORT || process.env.MUSIC_API_PORT || 3000;
+
+app.get('/', (req, res) => {
+  res.json({ status: 'ok', service: 'HaruMusic Online API' });
+});
 
 app.get('/api/trending', async (req, res) => {
   try {
