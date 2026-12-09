@@ -50,7 +50,9 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.Lyrics
@@ -153,6 +155,9 @@ fun HaruMusicApp(
     onRemoveTrack: (LocalTrack) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
+    onImportPlaylist: (String) -> Unit,
+    onUpdateApp: () -> Unit,
     onAddToPlaylist: (String, String) -> Unit,
     onRemoveFromPlaylist: (String, String) -> Unit,
     onDismissError: () -> Unit
@@ -281,7 +286,8 @@ fun HaruMusicApp(
                     isLibraryLoading = isLibraryLoading,
                     onImport = onImport,
                     onPlay = onPlay,
-                    onToggleFavorite = onToggleFavorite
+                    onToggleFavorite = onToggleFavorite,
+                    onUpdateApp = onUpdateApp
                 )
                 AppTab.Search -> SearchScreen(
                     modifier = contentModifier,
@@ -307,17 +313,20 @@ fun HaruMusicApp(
                     tracks = tracks.filter { it.id in favoriteIds },
                     favoriteIds = favoriteIds,
                     onPlay = onPlay,
-                    onToggleFavorite = onToggleFavorite
+                    onToggleFavorite = onToggleFavorite,
+                    onUpdateApp = onUpdateApp
                 )
                 AppTab.Playlists -> PlaylistsScreen(
                     modifier = contentModifier,
                     playlists = playlists,
-                    tracks = tracks,
+                    tracks = tracks + onlineTracks.map { it.toLocalTrack() },
                     favoriteIds = favoriteIds,
                     onPlay = onPlay,
                     onToggleFavorite = onToggleFavorite,
                     onCreatePlaylist = onCreatePlaylist,
                     onDeletePlaylist = onDeletePlaylist,
+                    onRenamePlaylist = onRenamePlaylist,
+                    onImportPlaylist = onImportPlaylist,
                     onRemoveFromPlaylist = onRemoveFromPlaylist
                 )
             }
@@ -351,7 +360,8 @@ private fun HomeScreen(
     isLibraryLoading: Boolean,
     onImport: () -> Unit,
     onPlay: (LocalTrack, List<LocalTrack>) -> Unit,
-    onToggleFavorite: (LocalTrack) -> Unit
+    onToggleFavorite: (LocalTrack) -> Unit,
+    onUpdateApp: () -> Unit
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -375,6 +385,12 @@ private fun HomeScreen(
         item {
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("Nikmati musikmu sepuasnya.", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(onClick = onUpdateApp) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Update Aplikasi")
+                }
                 Text("Putar koleksi audio dari perangkat ini.", color = Color(0xFFA0A0A0), fontSize = 14.sp)
             }
         }
@@ -573,7 +589,8 @@ private fun FavoritesScreen(
     tracks: List<LocalTrack>,
     favoriteIds: Set<String>,
     onPlay: (LocalTrack, List<LocalTrack>) -> Unit,
-    onToggleFavorite: (LocalTrack) -> Unit
+    onToggleFavorite: (LocalTrack) -> Unit,
+    onUpdateApp: () -> Unit
 ) {
     Column(modifier = modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
         Text("Favorit", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -605,11 +622,17 @@ private fun PlaylistsScreen(
     onToggleFavorite: (LocalTrack) -> Unit,
     onCreatePlaylist: (String) -> Unit,
     onDeletePlaylist: (String) -> Unit,
+    onRenamePlaylist: (String, String) -> Unit,
+    onImportPlaylist: (String) -> Unit,
     onRemoveFromPlaylist: (String, String) -> Unit
 ) {
     var selectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var newPlaylistName by remember { mutableStateOf("") }
+    var renamingPlaylist by remember { mutableStateOf<UserPlaylist?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var importUrl by remember { mutableStateOf("") }
 
     if (showCreateDialog) {
         AlertDialog(
@@ -636,6 +659,70 @@ private fun PlaylistsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showCreateDialog = false }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (renamingPlaylist != null) {
+        AlertDialog(
+            onDismissRequest = { renamingPlaylist = null },
+            title = { Text("Ganti Nama Playlist") },
+            text = {
+                OutlinedTextField(
+                    value = renameText,
+                    onValueChange = { renameText = it },
+                    singleLine = true,
+                    placeholder = { Text("Nama baru...") }
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (renameText.isNotBlank()) {
+                        onRenamePlaylist(renamingPlaylist!!.id, renameText)
+                        renamingPlaylist = null
+                    }
+                }) {
+                    Text("Simpan")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renamingPlaylist = null }) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    if (showImportDialog) {
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            title = { Text("Impor Playlist") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Tempel link playlist Spotify atau YouTube:", fontSize = 13.sp, color = Color(0xFFA0A0A0))
+                    OutlinedTextField(
+                        value = importUrl,
+                        onValueChange = { importUrl = it },
+                        singleLine = true,
+                        placeholder = { Text("https://open.spotify.com/playlist/...") }
+                    )
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    if (importUrl.isNotBlank()) {
+                        onImportPlaylist(importUrl)
+                        importUrl = ""
+                        showImportDialog = false
+                    }
+                }) {
+                    Text("Impor")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) {
                     Text("Batal")
                 }
             }
@@ -677,9 +764,13 @@ private fun PlaylistsScreen(
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("Playlist", fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                OutlinedButton(onClick = { showImportDialog = true }) {
+                    Text("Impor")
+                }
                 Button(onClick = { showCreateDialog = true }) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
@@ -688,7 +779,7 @@ private fun PlaylistsScreen(
             }
             Spacer(Modifier.height(14.dp))
             if (playlists.isEmpty()) {
-                EmptyCard("Belum ada playlist. Tekan tombol + Buat untuk membuat playlist pertamamu.")
+                EmptyCard("Belum ada playlist. Tekan tombol + Buat atau Impor dari Spotify/YouTube.")
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(playlists, key = { it.id }) { pl ->
@@ -705,6 +796,15 @@ private fun PlaylistsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(pl.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                                     Text("${pl.trackIds.size} lagu", color = Color(0xFFA0A0A0), fontSize = 12.sp)
+                                }
+                                IconButton(onClick = {
+                                    renameText = pl.name
+                                    renamingPlaylist = pl
+                                }) {
+                                    Icon(Icons.Rounded.Edit, contentDescription = "Ganti nama", tint = Color(0xFFA0A0A0))
+                                }
+                                IconButton(onClick = { onDeletePlaylist(pl.id) }) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Hapus", tint = Color(0xFFA0A0A0))
                                 }
                             }
                         }

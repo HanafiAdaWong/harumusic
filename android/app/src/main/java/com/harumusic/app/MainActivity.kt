@@ -136,6 +136,63 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onRenamePlaylist = { id, newName ->
+                        lifecycleScope.launch(Dispatchers.IO) {
+                            val updated = trackStore.renamePlaylist(id, newName)
+                            withContext(Dispatchers.Main) {
+                                playlists.clear()
+                                playlists.addAll(updated)
+                            }
+                        }
+                    },
+                    onImportPlaylist = { url ->
+                        lifecycleScope.launch {
+                            isSearchingOnline = true
+                            try {
+                                val (name, imported) = OnlineMusicService.importPlaylist(url)
+                                val existingIds = onlineTracks.map { it.id }.toSet()
+                                onlineTracks.addAll(imported.filter { it.id !in existingIds })
+                                withContext(Dispatchers.IO) {
+                                    val created = trackStore.createPlaylist(name)
+                                    val newPl = created.lastOrNull()
+                                    var finalPlaylists = created
+                                    if (newPl != null) {
+                                        imported.forEach { t ->
+                                            finalPlaylists = trackStore.addTrackToPlaylist(newPl.id, "online_${t.id}")
+                                        }
+                                    }
+                                    withContext(Dispatchers.Main) {
+                                        playlists.clear()
+                                        playlists.addAll(finalPlaylists)
+                                    }
+                                }
+                                playbackError = null
+                            } catch (e: Exception) {
+                                playbackError = "Gagal impor playlist: ${e.message}"
+                            } finally {
+                                isSearchingOnline = false
+                            }
+                        }
+                    },
+                    onUpdateApp = {
+                        lifecycleScope.launch {
+                            try {
+                                val apkFile = OnlineMusicService.downloadUpdateApk(this@MainActivity)
+                                val uri = androidx.core.content.FileProvider.getUriForFile(
+                                    this@MainActivity,
+                                    "${packageName}.fileprovider",
+                                    apkFile
+                                )
+                                val intent = Intent(Intent.ACTION_VIEW).apply {
+                                    setDataAndType(uri, "application/vnd.android.package-archive")
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                                }
+                                startActivity(intent)
+                            } catch (e: Exception) {
+                                playbackError = "Gagal update aplikasi: ${e.message}"
+                            }
+                        }
+                    },
                     onAddToPlaylist = { playlistId, trackId ->
                         lifecycleScope.launch(Dispatchers.IO) {
                             val updated = trackStore.addTrackToPlaylist(playlistId, trackId)

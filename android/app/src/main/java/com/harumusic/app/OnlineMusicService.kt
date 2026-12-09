@@ -57,8 +57,8 @@ object OnlineMusicService {
     private fun fetchTracks(urlString: String): List<OnlineTrack> {
         val conn = (URL(urlString).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
+            connectTimeout = 30_000
+            readTimeout = 30_000
             setRequestProperty("Accept", "application/json")
         }
         return try {
@@ -91,6 +91,73 @@ object OnlineMusicService {
                 )
             }
             results
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun importPlaylist(playlistUrl: String): Pair<String, List<OnlineTrack>> = withContext(Dispatchers.IO) {
+        val encoded = URLEncoder.encode(playlistUrl.trim(), "UTF-8")
+        val url = "$BASE_URL/import-playlist?url=$encoded"
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 45_000
+            readTimeout = 45_000
+        }
+        try {
+            if (conn.responseCode !in 200..299) {
+                throw IllegalStateException("Gagal impor playlist: HTTP ${conn.responseCode}")
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            val name = json.optString("name", "Playlist Impor")
+            val data = json.optJSONArray("data") ?: return@withContext name to emptyList()
+            val results = mutableListOf<OnlineTrack>()
+            for (i in 0 until data.length()) {
+                val item = data.optJSONObject(i) ?: continue
+                val id = item.optString("id").takeIf { it.isNotBlank() } ?: continue
+                val title = item.optString("title", "Unknown Title")
+                val artist = item.optString("artist", "YouTube Music").ifBlank { "YouTube Music" }
+                val genre = item.optString("album", name).ifBlank { name }
+                val durationMs = item.optLong("durationMs", 0L)
+                val artworkUrl = item.optString("artworkUrl").takeIf { it.isNotBlank() }
+                results.add(
+                    OnlineTrack(
+                        id = id,
+                        title = title,
+                        artist = artist,
+                        album = genre,
+                        durationMs = durationMs,
+                        artworkUrl = artworkUrl,
+                        streamUrl = "$BASE_URL/stream/$id"
+                    )
+                )
+            }
+            name to results
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun downloadUpdateApk(context: Context): File = withContext(Dispatchers.IO) {
+        val outFile = File(context.filesDir, "HaruMusic-update.apk")
+        val rootUrl = BASE_URL.removeSuffix("/api")
+        val conn = (URL("$rootUrl/download").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            instanceFollowRedirects = true
+            connectTimeout = 30_000
+            readTimeout = 60_000
+        }
+        try {
+            if (conn.responseCode !in 200..299) {
+                throw IllegalStateException("Gagal mengunduh update: HTTP ${conn.responseCode}")
+            }
+            conn.inputStream.use { input ->
+                FileOutputStream(outFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            outFile
         } finally {
             conn.disconnect()
         }

@@ -145,6 +145,16 @@ class LocalTrackStore(context: Context) {
         return updated
     }
 
+    fun renamePlaylist(playlistId: String, newName: String): List<UserPlaylist> {
+        val clean = newName.trim()
+        if (clean.isEmpty()) return loadPlaylists()
+        val updated = loadPlaylists().map { pl ->
+            if (pl.id == playlistId) pl.copy(name = clean) else pl
+        }
+        savePlaylists(updated)
+        return updated
+    }
+
     fun addTrackToPlaylist(playlistId: String, trackId: String): List<UserPlaylist> {
         val updated = loadPlaylists().map { pl ->
             if (pl.id == playlistId && trackId !in pl.trackIds) {
