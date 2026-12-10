@@ -174,9 +174,47 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     },
+                    onDownloadPlaylist = { playlist ->
+                        lifecycleScope.launch {
+                            val onlineMap = onlineTracks.associateBy { "online_${it.id}" }
+                            val toDownload = playlist.trackIds.mapNotNull { onlineMap[it] }
+                            if (toDownload.isEmpty()) {
+                                android.widget.Toast.makeText(this@MainActivity, "Semua lagu di playlist ini sudah tersimpan offline.", android.widget.Toast.LENGTH_SHORT).show()
+                                return@launch
+                            }
+                            android.widget.Toast.makeText(this@MainActivity, "Mendownload ${toDownload.size} lagu...", android.widget.Toast.LENGTH_SHORT).show()
+                            var count = 0
+                            toDownload.forEach { t ->
+                                try {
+                                    val downloaded = OnlineMusicService.downloadTrack(this@MainActivity, t)
+                                    withContext(Dispatchers.IO) {
+                                        trackStore.addDownloadedTrack(downloaded)
+                                        trackStore.removeTrackFromPlaylist(playlist.id, "online_${t.id}")
+                                        trackStore.addTrackToPlaylist(playlist.id, downloaded.uri.toString())
+                                    }
+                                    count++
+                                } catch (_: Exception) { }
+                            }
+                            val refreshedTracks = withContext(Dispatchers.IO) { trackStore.loadTracks() }
+                            val refreshedPlaylists = withContext(Dispatchers.IO) { trackStore.loadPlaylists() }
+                            tracks.clear()
+                            tracks.addAll(refreshedTracks)
+                            playlists.clear()
+                            playlists.addAll(refreshedPlaylists)
+                            android.widget.Toast.makeText(this@MainActivity, "Berhasil download $count lagu ke Koleksi & Playlist!", android.widget.Toast.LENGTH_SHORT).show()
+                        }
+                    },
                     onUpdateApp = {
                         lifecycleScope.launch {
                             try {
+                                val pkgInfo = packageManager.getPackageInfo(packageName, 0)
+                                val currentCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode else pkgInfo.versionCode.toLong()
+                                val serverVer = OnlineMusicService.checkServerVersion()
+                                if (serverVer != null && serverVer.first <= currentCode) {
+                                    android.widget.Toast.makeText(this@MainActivity, "Aplikasi sudah versi terbaru (v${pkgInfo.versionName})", android.widget.Toast.LENGTH_SHORT).show()
+                                    return@launch
+                                }
+                                android.widget.Toast.makeText(this@MainActivity, "Mengunduh pembaruan...", android.widget.Toast.LENGTH_SHORT).show()
                                 val apkFile = OnlineMusicService.downloadUpdateApk(this@MainActivity)
                                 val uri = androidx.core.content.FileProvider.getUriForFile(
                                     this@MainActivity,

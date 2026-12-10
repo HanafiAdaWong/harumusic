@@ -101,7 +101,7 @@ app.get('/api/import-playlist', async (req, res) => {
     const ytListMatch = rawUrl.match(/[?&]list=([a-zA-Z0-9_-]+)/);
     if (ytListMatch) {
       const list = await ytSearch({ listId: ytListMatch[1] });
-      const videos = (list.videos || []).slice(0, 30).map(v => ({
+      const videos = (list.videos || []).slice(0, 100).map(v => ({
         id: v.videoId,
         title: v.title,
         artist: v.author?.name || 'YouTube',
@@ -115,7 +115,11 @@ app.get('/api/import-playlist', async (req, res) => {
 
     const spMatch = rawUrl.match(/open\.spotify\.com\/playlist\/([a-zA-Z0-9]+)/);
     if (spMatch) {
-      const embedResp = await fetch(`https://open.spotify.com/embed/playlist/${spMatch[1]}`);
+      const embedResp = await fetch(`https://open.spotify.com/embed/playlist/${spMatch[1]}`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36'
+        }
+      });
       const html = await embedResp.text();
       const nextDataMatch = html.match(/<script id="__NEXT_DATA__"[^>]*>(.*?)<\/script>/);
       let playlistName = 'Spotify Playlist';
@@ -125,27 +129,37 @@ app.get('/api/import-playlist', async (req, res) => {
         const entity = nextData?.props?.pageProps?.state?.data?.entity;
         if (entity?.name) playlistName = entity.name;
         const trackList = entity?.trackList || [];
-        for (const t of trackList.slice(0, 20)) {
+        for (const t of trackList.slice(0, 100)) {
           if (t.title) {
             queries.push(`${t.title} ${t.subtitle || ''}`.trim());
           }
         }
       }
+      if (queries.length === 0) {
+        return res.status(400).json({ error: 'Tidak dapat membaca lagu dari playlist Spotify ini (pastikan playlist bersifat Public).' });
+      }
       const resolved = [];
-      for (const q of queries) {
-        const r = await ytSearch({ query: `${q} official audio`, pages: 1 });
-        const v = r.videos?.[0];
-        if (v) {
-          resolved.push({
-            id: v.videoId,
-            title: v.title,
-            artist: v.author?.name || 'Spotify Import',
-            album: playlistName,
-            durationMs: (v.seconds || 0) * 1000,
-            artworkUrl: v.thumbnail || null,
-            streamUrl: `/api/stream/${v.videoId}`
-          });
-        }
+      for (let i = 0; i < queries.length; i += 5) {
+        const batch = queries.slice(i, i + 5);
+        const batchResults = await Promise.all(batch.map(async (q) => {
+          try {
+            const r = await ytSearch({ query: `${q} official audio`, pages: 1 });
+            const v = r.videos?.[0];
+            if (!v) return null;
+            return {
+              id: v.videoId,
+              title: v.title,
+              artist: v.author?.name || 'Spotify Import',
+              album: playlistName,
+              durationMs: (v.seconds || 0) * 1000,
+              artworkUrl: v.thumbnail || null,
+              streamUrl: `/api/stream/${v.videoId}`
+            };
+          } catch {
+            return null;
+          }
+        }));
+        resolved.push(...batchResults.filter(Boolean));
       }
       return res.json({ name: playlistName, data: resolved });
     }

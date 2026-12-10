@@ -101,8 +101,8 @@ object OnlineMusicService {
         val url = "$BASE_URL/import-playlist?url=$encoded"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 45_000
-            readTimeout = 45_000
+            connectTimeout = 120_000
+            readTimeout = 120_000
         }
         try {
             if (conn.responseCode !in 200..299) {
@@ -134,6 +134,26 @@ object OnlineMusicService {
                 )
             }
             name to results
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    suspend fun checkServerVersion(): Pair<Long, String>? = withContext(Dispatchers.IO) {
+        val conn = (URL("$BASE_URL/version").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+        }
+        try {
+            if (conn.responseCode !in 200..299) return@withContext null
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val json = JSONObject(body)
+            val code = json.optLong("versionCode", 1L)
+            val name = json.optString("versionName", "0.1.0")
+            code to name
+        } catch (_: Exception) {
+            null
         } finally {
             conn.disconnect()
         }

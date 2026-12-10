@@ -157,6 +157,7 @@ fun HaruMusicApp(
     onDeletePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
     onImportPlaylist: (String) -> Unit,
+    onDownloadPlaylist: (UserPlaylist) -> Unit,
     onUpdateApp: () -> Unit,
     onAddToPlaylist: (String, String) -> Unit,
     onRemoveFromPlaylist: (String, String) -> Unit,
@@ -327,6 +328,7 @@ fun HaruMusicApp(
                     onDeletePlaylist = onDeletePlaylist,
                     onRenamePlaylist = onRenamePlaylist,
                     onImportPlaylist = onImportPlaylist,
+                    onDownloadPlaylist = onDownloadPlaylist,
                     onRemoveFromPlaylist = onRemoveFromPlaylist
                 )
             }
@@ -624,6 +626,7 @@ private fun PlaylistsScreen(
     onDeletePlaylist: (String) -> Unit,
     onRenamePlaylist: (String, String) -> Unit,
     onImportPlaylist: (String) -> Unit,
+    onDownloadPlaylist: (UserPlaylist) -> Unit,
     onRemoveFromPlaylist: (String, String) -> Unit
 ) {
     var selectedPlaylistId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -737,6 +740,9 @@ private fun PlaylistsScreen(
                     Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali")
                 }
                 Text(selectedPlaylist.name, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                IconButton(onClick = { onDownloadPlaylist(selectedPlaylist) }) {
+                    Icon(Icons.Rounded.Download, contentDescription = "Download Semua", tint = Color(0xFF1DB954))
+                }
                 IconButton(onClick = {
                     onDeletePlaylist(selectedPlaylist.id)
                     selectedPlaylistId = null
