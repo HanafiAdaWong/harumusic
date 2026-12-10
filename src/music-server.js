@@ -31,8 +31,8 @@ app.get('/', (req, res) => {
 
 app.get('/api/version', (req, res) => {
   res.json({
-    versionCode: 2,
-    versionName: '0.2.0',
+    versionCode: 3,
+    versionName: '0.3.0',
     apkUrl: '/download'
   });
 });
@@ -62,6 +62,7 @@ app.get('/api/trending', async (req, res) => {
     setCached('trending', videos);
     res.json({ data: videos });
   } catch (err) {
+    console.error('import-playlist error:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -88,6 +89,7 @@ app.get('/api/search', async (req, res) => {
     setCached(cacheKey, videos);
     res.json({ data: videos });
   } catch (err) {
+    console.error('import-playlist error:', err);
     res.status(500).json({ error: err.message });
   }
 });
@@ -166,6 +168,7 @@ app.get('/api/import-playlist', async (req, res) => {
 
     res.status(400).json({ error: 'Link harus berupa playlist YouTube atau Spotify' });
   } catch (err) {
+    console.error('import-playlist error:', err);
     res.status(500).json({ error: err.message });
   }
 });
