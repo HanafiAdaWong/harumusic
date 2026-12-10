@@ -7,6 +7,17 @@ import android.content.res.Configuration
 import android.graphics.BitmapFactory
 import android.media.AudioManager
 import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -72,7 +83,6 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -88,7 +98,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -102,7 +111,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -261,7 +269,6 @@ fun HaruMusicApp(
                 modifier = Modifier.padding(contentPadding),
                 track = currentTrack,
                 artworkUrl = currentArtworkUrl,
-                queueSize = controller?.mediaItemCount ?: 0,
                 isPlaying = controller?.isPlaying == true,
                 isFavorite = currentTrack.id in favoriteIds,
                 shuffleEnabled = controller?.shuffleModeEnabled == true,
@@ -883,7 +890,6 @@ private fun FullPlayerScreen(
     modifier: Modifier,
     track: LocalTrack,
     artworkUrl: String?,
-    queueSize: Int,
     isPlaying: Boolean,
     isFavorite: Boolean,
     shuffleEnabled: Boolean,
@@ -934,124 +940,80 @@ private fun FullPlayerScreen(
         }
     }
 
+    BackHandler(onBack = onBack)
+    val shape = RoundedCornerShape(40.dp)
+
+    val artwork: @Composable (Modifier) -> Unit = { artworkModifier ->
+        when {
+            showLyrics -> LyricsBox(isLoadingLyrics, lyricsText, artworkModifier.aspectRatio(1f))
+            artworkUrl != null -> NetworkArtwork(artworkUrl, artworkModifier, 19.dp)
+            else -> AlbumArtwork(track, artworkModifier.aspectRatio(1f), 19.dp)
+        }
+    }
+    val controls: @Composable () -> Unit = {
+        PlayerControlsContent(
+            track = track,
+            position = position,
+            duration = duration,
+            isPlaying = isPlaying,
+            isFavorite = isFavorite,
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            showLyrics = showLyrics,
+            volumeFraction = volumeFraction,
+            onBack = onBack,
+            onToggleLyrics = { showLyrics = !showLyrics },
+            onSeek = onSeek,
+            onToggleFavorite = onToggleFavorite,
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+            onPrevious = onPrevious,
+            onTogglePlayback = onTogglePlayback,
+            onNext = onNext,
+            onVolumeChange = { fraction ->
+                volumeFraction = fraction
+                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (fraction * maxVolume).toInt(), 0)
+            }
+        )
+    }
+
     Box(
-        modifier = modifier
-            .fillMaxSize()
-            .background(Color(0xFF0A0A0C))
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = modifier.fillMaxSize()
+            .background(Brush.linearGradient(listOf(Color(0xFF37313D), Color(0xFF101420), Color(0xFF382522))))
+            .padding(horizontal = 28.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1C1C1E)),
-            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF2C2C2E)),
-            shape = RoundedCornerShape(28.dp),
-            modifier = Modifier.fillMaxSize()
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            border = BorderStroke(1.dp, Color(0xFF454047)),
+            shape = shape,
+            modifier = Modifier.widthIn(max = if (isLandscape) 760.dp else 376.dp)
+                .fillMaxWidth().shadow(22.dp, shape)
         ) {
-            Column(modifier = Modifier.fillMaxSize().padding(18.dp)) {
+            val panel = Modifier.fillMaxWidth()
+                .background(Brush.verticalGradient(listOf(Color(0xFF26252B), Color(0xFF211B20))))
+            if (isLandscape) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                    modifier = panel.fillMaxHeight().padding(18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.Rounded.ArrowBack, contentDescription = "Kembali", tint = Color.White)
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        artwork(Modifier.fillMaxHeight())
                     }
-                    Spacer(Modifier.weight(1f))
-                    Text("$queueSize lagu", color = Color(0xFFA0A0A0), fontSize = 12.sp)
-                }
-
-                if (isLandscape) {
-                    Row(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalArrangement = Arrangement.spacedBy(20.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(modifier = Modifier.weight(0.9f), contentAlignment = Alignment.Center) {
-                            if (showLyrics) {
-                                LyricsBox(isLoadingLyrics, lyricsText)
-                            } else if (artworkUrl != null) {
-                                NetworkArtwork(url = artworkUrl, modifier = Modifier.fillMaxHeight(0.92f), corner = 18.dp)
-                            } else {
-                                AlbumArtwork(track = track, modifier = Modifier.fillMaxHeight(0.92f).aspectRatio(1f), corner = 18.dp)
-                            }
-                        }
-                        Column(
-                            modifier = Modifier.weight(1.1f).verticalScroll(rememberScrollState()),
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            PlayerControlsContent(
-                                track = track,
-                                position = position,
-                                duration = duration,
-                                isPlaying = isPlaying,
-                                isFavorite = isFavorite,
-                                shuffleEnabled = shuffleEnabled,
-                                repeatMode = repeatMode,
-                                showLyrics = showLyrics,
-                                volumeFraction = volumeFraction,
-                                onToggleLyrics = { showLyrics = !showLyrics },
-                                onSeek = onSeek,
-                                onToggleFavorite = onToggleFavorite,
-                                onToggleShuffle = onToggleShuffle,
-                                onCycleRepeat = onCycleRepeat,
-                                onPrevious = onPrevious,
-                                onTogglePlayback = onTogglePlayback,
-                                onNext = onNext,
-                                onVolumeChange = { frac ->
-                                    volumeFraction = frac
-                                    audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (frac * maxVolume).toInt(), 0)
-                                }
-                            )
-                        }
-                    }
-                } else {
                     Column(
-                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
                         horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        if (showLyrics) {
-                            LyricsBox(
-                                isLoading = isLoadingLyrics,
-                                lyrics = lyricsText,
-                                modifier = Modifier.fillMaxWidth().aspectRatio(1f)
-                            )
-                        } else if (artworkUrl != null) {
-                            NetworkArtwork(
-                                url = artworkUrl,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                                corner = 18.dp
-                            )
-                        } else {
-                            AlbumArtwork(
-                                track = track,
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).aspectRatio(1f),
-                                corner = 18.dp
-                            )
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        PlayerControlsContent(
-                            track = track,
-                            position = position,
-                            duration = duration,
-                            isPlaying = isPlaying,
-                            isFavorite = isFavorite,
-                            shuffleEnabled = shuffleEnabled,
-                            repeatMode = repeatMode,
-                            showLyrics = showLyrics,
-                            volumeFraction = volumeFraction,
-                            onToggleLyrics = { showLyrics = !showLyrics },
-                            onSeek = onSeek,
-                            onToggleFavorite = onToggleFavorite,
-                            onToggleShuffle = onToggleShuffle,
-                            onCycleRepeat = onCycleRepeat,
-                            onPrevious = onPrevious,
-                            onTogglePlayback = onTogglePlayback,
-                            onNext = onNext,
-                            onVolumeChange = { frac ->
-                                volumeFraction = frac
-                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (frac * maxVolume).toInt(), 0)
-                            }
-                        )
-                    }
+                    ) { controls() }
+                }
+            } else {
+                Column(
+                    modifier = panel.verticalScroll(rememberScrollState()).padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    artwork(Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(12.dp))
+                    controls()
                 }
             }
         }
@@ -1097,6 +1059,7 @@ private fun PlayerControlsContent(
     repeatMode: Int,
     showLyrics: Boolean,
     volumeFraction: Float,
+    onBack: () -> Unit,
     onToggleLyrics: () -> Unit,
     onSeek: (Long) -> Unit,
     onToggleFavorite: () -> Unit,
@@ -1107,6 +1070,9 @@ private fun PlayerControlsContent(
     onNext: () -> Unit,
     onVolumeChange: (Float) -> Unit
 ) {
+    var menuOpen by remember { mutableStateOf(false) }
+    val addToPlaylist = LocalOnRequestAddToPlaylist.current
+    val context = LocalContext.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
@@ -1115,24 +1081,30 @@ private fun PlayerControlsContent(
             Text(track.title, fontSize = 19.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(track.artist, color = Color(0xFFAEAEB2), fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        IconButton(onClick = onToggleLyrics) {
-            Icon(
-                Icons.Rounded.Lyrics,
-                contentDescription = "Lirik",
-                tint = if (showLyrics) Color(0xFF1DB954) else Color(0xFFAEAEB2)
-            )
+        Box {
+            IconButton(onClick = { menuOpen = true }) {
+                Icon(Icons.Rounded.MoreHoriz, "Opsi pemutar", tint = Color(0xFFAEAEB2))
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                DropdownMenuItem(text = { Text(if (showLyrics) "Tampilkan sampul" else "Tampilkan lirik") }, onClick = { menuOpen = false; onToggleLyrics() })
+                DropdownMenuItem(text = { Text("Tambahkan ke playlist") }, onClick = { menuOpen = false; addToPlaylist(track) })
+                DropdownMenuItem(text = { Text(if (shuffleEnabled) "Matikan putar acak" else "Aktifkan putar acak") }, onClick = { menuOpen = false; onToggleShuffle() })
+                val repeatLabel = when (repeatMode) {
+                    Player.REPEAT_MODE_ONE -> "satu lagu"
+                    Player.REPEAT_MODE_ALL -> "semua lagu"
+                    else -> "mati"
+                }
+                DropdownMenuItem(text = { Text("Ulangi: $repeatLabel") }, onClick = { onCycleRepeat() })
+                DropdownMenuItem(text = { Text("Tutup pemutar") }, onClick = { menuOpen = false; onBack() })
+            }
         }
     }
-    Slider(
+    PlayerSlider(
         value = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f,
         onValueChange = { fraction -> onSeek((fraction * duration).toLong()) },
-        modifier = Modifier.fillMaxWidth().height(24.dp).padding(top = 4.dp),
+        modifier = Modifier.fillMaxWidth(),
         enabled = duration > 0L,
-        colors = androidx.compose.material3.SliderDefaults.colors(
-            thumbColor = Color.White,
-            activeTrackColor = Color.White,
-            inactiveTrackColor = Color(0xFF48484A)
-        )
+        label = "Posisi lagu"
     )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(formatDuration(position), color = Color(0xFF8E8E93), fontSize = 11.sp)
@@ -1143,15 +1115,6 @@ private fun PlayerControlsContent(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        val onRequestAddToPlaylist = LocalOnRequestAddToPlaylist.current
-        IconButton(onClick = { onRequestAddToPlaylist(track) }) {
-            Icon(
-                Icons.Rounded.PlaylistAdd,
-                contentDescription = "Tambahkan ke playlist",
-                tint = Color(0xFFA0A0A0),
-                modifier = Modifier.size(20.dp)
-            )
-        }
         IconButton(onClick = onToggleFavorite) {
             Icon(
                 if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
@@ -1173,20 +1136,7 @@ private fun PlayerControlsContent(
         IconButton(onClick = onNext) {
             Icon(Icons.Rounded.FastForward, contentDescription = "Berikutnya", tint = Color.White, modifier = Modifier.size(34.dp))
         }
-        IconButton(onClick = onToggleShuffle) {
-            Icon(
-                Icons.Rounded.Shuffle,
-                contentDescription = "Putar Acak",
-                tint = if (shuffleEnabled) Color(0xFF1DB954) else Color(0xFFAEAEB2)
-            )
-        }
-        IconButton(onClick = onCycleRepeat) {
-            Icon(
-                if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                contentDescription = "Ulangi Lagu",
-                tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color(0xFF1DB954) else Color(0xFFAEAEB2)
-            )
-        }
+        Spacer(Modifier.size(48.dp))
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1194,21 +1144,21 @@ private fun PlayerControlsContent(
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Icon(Icons.Rounded.VolumeDown, contentDescription = null, tint = Color(0xFF8E8E93), modifier = Modifier.size(18.dp))
-        Slider(
-            value = volumeFraction,
-            onValueChange = onVolumeChange,
-            modifier = Modifier.weight(1f).height(24.dp),
-            colors = androidx.compose.material3.SliderDefaults.colors(
-                thumbColor = Color.White,
-                activeTrackColor = Color.White,
-                inactiveTrackColor = Color(0xFF48484A)
-            )
-        )
+        PlayerSlider(volumeFraction, onVolumeChange, Modifier.weight(1f), label = "Volume")
         Icon(Icons.Rounded.VolumeUp, contentDescription = null, tint = Color(0xFF8E8E93), modifier = Modifier.size(18.dp))
     }
     Spacer(Modifier.height(10.dp))
     Surface(
-        color = Color(0xFF2C2C2E),
+        onClick = {
+            try {
+                val action = if (android.os.Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_VOLUME else Settings.ACTION_SOUND_SETTINGS
+                context.startActivity(Intent(action))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(context, "Pengaturan audio tidak tersedia", Toast.LENGTH_SHORT).show()
+            }
+        },
+        color = Color(0xFF393539),
+        border = BorderStroke(1.dp, Color(0xFF4B454B)),
         shape = RoundedCornerShape(50),
         modifier = Modifier.padding(bottom = 4.dp)
     ) {
@@ -1218,9 +1168,34 @@ private fun PlayerControlsContent(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Icon(Icons.Rounded.Speaker, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Text("HaruMusic", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Audio", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier,
+    label: String,
+    enabled: Boolean = true
+) {
+    Slider(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier.semantics { contentDescription = label },
+        enabled = enabled,
+        thumb = { Spacer(Modifier.size(0.dp)) },
+        track = { state ->
+            Box(Modifier.fillMaxWidth().height(5.dp).background(Color(0xFF565157), CircleShape)) {
+                if (state.value > 0f) {
+                    Box(Modifier.fillMaxWidth(state.value).fillMaxHeight().background(Color(0xFFF5F3F5), CircleShape))
+                }
+            }
+        }
+    )
 }
 
 @Composable
