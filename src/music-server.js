@@ -31,8 +31,8 @@ app.get('/', (req, res) => {
 
 app.get('/api/version', (req, res) => {
   res.json({
-    versionCode: 5,
-    versionName: '0.5.0',
+    versionCode: 6,
+    versionName: '0.6.0',
     apkUrl: '/download'
   });
 });
@@ -240,8 +240,9 @@ app.get('/api/autoplay', async (req, res) => {
 });
 
 app.get('/api/lyrics', async (req, res) => {
-  const title = (req.query.title || '').trim();
-  const artist = (req.query.artist || '').trim();
+  const title = typeof req.query.title === 'string' ? req.query.title.trim() : '';
+  const artist = typeof req.query.artist === 'string' ? req.query.artist.trim() : '';
+  const duration = Number(req.query.duration);
   if (!title) {
     return res.json({ lyrics: null });
   }
@@ -251,16 +252,17 @@ app.get('/api/lyrics', async (req, res) => {
       .replace(/official\s*(video|audio|lyric\s*video|mv)/gi, '')
       .trim();
     const q = encodeURIComponent(`${cleanTitle} ${artist}`.trim());
-    const resp = await fetch(`https://lrclib.net/api/search?q=${q}`);
+    const resp = await fetch(`https://lrclib.net/api/search?q=${q}`, { signal: AbortSignal.timeout(6500) });
     if (!resp.ok) {
       return res.json({ lyrics: null });
     }
     const items = await resp.json();
-    const match = Array.isArray(items)
-      ? items.find(i => i.plainLyrics || i.syncedLyrics)
-      : null;
-    const lyrics = match?.plainLyrics || match?.syncedLyrics?.replace(/\[\d+:\d+\.\d+\]\s*/g, '') || null;
-    res.json({ lyrics });
+    const candidates = Array.isArray(items) ? items.filter(i => i?.plainLyrics || i?.syncedLyrics) : [];
+    const nearby = duration > 0 ? candidates.filter(i => Math.abs(i.duration - duration) <= 4) : candidates;
+    const match = nearby.find(i => i.syncedLyrics) || nearby[0] || candidates[0];
+    const lyrics = match?.plainLyrics || match?.syncedLyrics?.replace(/\[\d+:\d+(?:[.:]\d+)?\][ \t]*/g, '') || null;
+    const syncedLyrics = nearby.includes(match) ? match?.syncedLyrics || null : null;
+    res.json({ lyrics, syncedLyrics });
   } catch (err) {
     res.json({ lyrics: null });
   }

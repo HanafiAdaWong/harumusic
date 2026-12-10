@@ -34,6 +34,7 @@ import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     private val tracks = mutableStateListOf<LocalTrack>()
+    private val savedOnlineTracks = mutableStateListOf<OnlineTrack>()
     private val onlineTracks = mutableStateListOf<OnlineTrack>()
     private val downloadingTrackIds = mutableStateListOf<String>()
     private val playlists = mutableStateListOf<UserPlaylist>()
@@ -88,8 +89,8 @@ class MainActivity : ComponentActivity() {
             favoriteIds = saved.second
             playlists.clear()
             playlists.addAll(saved.third)
-            val existingOnlineIds = onlineTracks.map { it.id }.toSet()
-            onlineTracks.addAll(savedOnline.filter { it.id !in existingOnlineIds })
+            val existingOnlineIds = savedOnlineTracks.map { it.id }.toSet()
+            savedOnlineTracks.addAll(savedOnline.filter { it.id !in existingOnlineIds })
             isLibraryLoading = false
         }
 
@@ -100,6 +101,7 @@ class MainActivity : ComponentActivity() {
                 HaruMusicApp(
                     tracks = tracks,
                     onlineTracks = onlineTracks,
+                    savedOnlineTracks = savedOnlineTracks,
                     downloadingTrackIds = downloadingTrackIds,
                     playlists = playlists,
                     isSearchingOnline = isSearchingOnline,
@@ -153,23 +155,14 @@ class MainActivity : ComponentActivity() {
                             isSearchingOnline = true
                             try {
                                 val (name, imported) = OnlineMusicService.importPlaylist(url)
-                                val existingIds = onlineTracks.map { it.id }.toSet()
-                                onlineTracks.addAll(imported.filter { it.id !in existingIds })
-                                withContext(Dispatchers.IO) {
-                                    val created = trackStore.createPlaylist(name)
-                                    val newPl = created.lastOrNull()
-                                    var finalPlaylists = created
-                                    if (newPl != null) {
-                                        imported.forEach { t ->
-                                            trackStore.saveOnlineTrackMeta(t)
-                                            finalPlaylists = trackStore.addTrackToPlaylist(newPl.id, "online_${t.id}")
-                                        }
-                                    }
-                                    withContext(Dispatchers.Main) {
-                                        playlists.clear()
-                                        playlists.addAll(finalPlaylists)
-                                    }
+                                val updated = withContext(Dispatchers.IO) {
+                                    trackStore.saveImportedPlaylist(name, imported)
                                 }
+                                val importedIds = imported.map { it.id }.toSet()
+                                savedOnlineTracks.removeAll { it.id in importedIds }
+                                savedOnlineTracks.addAll(imported.distinctBy { it.id })
+                                playlists.clear()
+                                playlists.addAll(updated)
                                 playbackError = null
                             } catch (e: Exception) {
                                 playbackError = "Gagal impor playlist: ${e.message}"
@@ -180,7 +173,7 @@ class MainActivity : ComponentActivity() {
                     },
                     onDownloadPlaylist = { playlist ->
                         lifecycleScope.launch {
-                            val onlineMap = onlineTracks.associateBy { "online_${it.id}" }
+                            val onlineMap = (onlineTracks + savedOnlineTracks).associateBy { "online_${it.id}" }
                             val toDownload = playlist.trackIds.mapNotNull { onlineMap[it] }
                             if (toDownload.isEmpty()) {
                                 android.widget.Toast.makeText(this@MainActivity, "Semua lagu di playlist ini sudah tersimpan offline.", android.widget.Toast.LENGTH_SHORT).show()

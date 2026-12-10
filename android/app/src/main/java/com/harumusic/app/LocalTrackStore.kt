@@ -100,7 +100,7 @@ class LocalTrackStore(context: Context) {
         preferences.edit().putStringSet(FAVORITES_KEY, favorites).apply()
     }
 
-    fun saveOnlineTrackMeta(track: OnlineTrack) {
+    private fun onlineTrackJson(track: OnlineTrack): String {
         val obj = org.json.JSONObject().apply {
             put("id", track.id)
             put("title", track.title)
@@ -110,7 +110,7 @@ class LocalTrackStore(context: Context) {
             put("artworkUrl", track.artworkUrl ?: "")
             put("streamUrl", track.streamUrl)
         }
-        preferences.edit().putString("online_meta_online_${track.id}", obj.toString()).commit()
+        return obj.toString()
     }
 
     fun loadSavedOnlineTracks(): List<OnlineTrack> {
@@ -150,7 +150,7 @@ class LocalTrackStore(context: Context) {
         }
     }
 
-    private fun savePlaylists(playlists: List<UserPlaylist>) {
+    private fun playlistsJson(playlists: List<UserPlaylist>): String {
         val arr = org.json.JSONArray()
         playlists.forEach { pl ->
             val obj = org.json.JSONObject().apply {
@@ -160,9 +160,30 @@ class LocalTrackStore(context: Context) {
             }
             arr.put(obj)
         }
-        preferences.edit().putString("playlists_json", arr.toString()).commit()
+        return arr.toString()
     }
 
+    private fun savePlaylists(playlists: List<UserPlaylist>) {
+        check(preferences.edit().putString("playlists_json", playlistsJson(playlists)).commit()) {
+            "Playlist tidak dapat disimpan."
+        }
+    }
+
+    @Synchronized
+    fun saveImportedPlaylist(name: String, tracks: List<OnlineTrack>): List<UserPlaylist> {
+        require(tracks.isNotEmpty()) { "Tidak ada lagu yang bisa diimpor." }
+        val unique = tracks.distinctBy { it.id }
+        val updated = loadPlaylists() + UserPlaylist(
+            java.util.UUID.randomUUID().toString(), name.trim().ifBlank { "Playlist Impor" },
+            unique.map { "online_${it.id}" }
+        )
+        val editor = preferences.edit().putString("playlists_json", playlistsJson(updated))
+        unique.forEach { editor.putString("online_meta_online_${it.id}", onlineTrackJson(it)) }
+        check(editor.commit()) { "Playlist impor tidak dapat disimpan." }
+        return updated
+    }
+
+    @Synchronized
     fun createPlaylist(name: String): List<UserPlaylist> {
         val clean = name.trim()
         if (clean.isEmpty()) return loadPlaylists()
@@ -172,12 +193,14 @@ class LocalTrackStore(context: Context) {
         return current
     }
 
+    @Synchronized
     fun deletePlaylist(playlistId: String): List<UserPlaylist> {
         val updated = loadPlaylists().filterNot { it.id == playlistId }
         savePlaylists(updated)
         return updated
     }
 
+    @Synchronized
     fun renamePlaylist(playlistId: String, newName: String): List<UserPlaylist> {
         val clean = newName.trim()
         if (clean.isEmpty()) return loadPlaylists()
@@ -188,6 +211,7 @@ class LocalTrackStore(context: Context) {
         return updated
     }
 
+    @Synchronized
     fun addTrackToPlaylist(playlistId: String, trackId: String): List<UserPlaylist> {
         val updated = loadPlaylists().map { pl ->
             if (pl.id == playlistId && trackId !in pl.trackIds) {
@@ -198,6 +222,7 @@ class LocalTrackStore(context: Context) {
         return updated
     }
 
+    @Synchronized
     fun removeTrackFromPlaylist(playlistId: String, trackId: String): List<UserPlaylist> {
         val updated = loadPlaylists().map { pl ->
             if (pl.id == playlistId) pl.copy(trackIds = pl.trackIds.filterNot { it == trackId }) else pl

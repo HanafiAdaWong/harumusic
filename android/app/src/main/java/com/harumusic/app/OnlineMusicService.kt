@@ -183,10 +183,10 @@ object OnlineMusicService {
         }
     }
 
-    suspend fun fetchLyrics(title: String, artist: String): String? = withContext(Dispatchers.IO) {
+    suspend fun fetchLyrics(title: String, artist: String, durationMs: Long): SongLyrics? = withContext(Dispatchers.IO) {
         val t = URLEncoder.encode(title, "UTF-8")
         val a = URLEncoder.encode(artist, "UTF-8")
-        val url = "$BASE_URL/lyrics?title=$t&artist=$a"
+        val url = "$BASE_URL/lyrics?title=$t&artist=$a&duration=${durationMs / 1000.0}"
         val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 8_000
@@ -196,7 +196,9 @@ object OnlineMusicService {
             if (conn.responseCode !in 200..299) return@withContext null
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             val json = JSONObject(body)
-            json.optString("lyrics").takeIf { it.isNotBlank() && it != "null" }
+            val plain = json.optString("lyrics").takeUnless { it.isBlank() || it == "null" }
+            val lines = parseLyrics(json.optString("syncedLyrics"))
+            if (plain == null && lines.isEmpty()) null else SongLyrics(plain, lines)
         } catch (_: Exception) {
             null
         } finally {

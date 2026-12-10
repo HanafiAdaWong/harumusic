@@ -45,6 +45,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import com.harumusic.app.SongLyrics
+import com.harumusic.app.activeAt
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -140,6 +143,7 @@ private enum class AppTab(val label: String) {
 fun HaruMusicApp(
     tracks: List<LocalTrack>,
     onlineTracks: List<OnlineTrack>,
+    savedOnlineTracks: List<OnlineTrack>,
     downloadingTrackIds: List<String>,
     playlists: List<UserPlaylist>,
     isSearchingOnline: Boolean,
@@ -175,10 +179,11 @@ fun HaruMusicApp(
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
     var pendingPlaylistTrack by remember { mutableStateOf<LocalTrack?>(null) }
     val context = LocalContext.current
-    val currentTrack = remember(controller, playbackRevision, tracks, onlineTracks) {
+    val knownOnlineTracks = (savedOnlineTracks + onlineTracks).associateBy { "online_${it.id}" }
+    val currentTrack = remember(controller, playbackRevision, tracks, knownOnlineTracks) {
         val mediaId = controller?.currentMediaItem?.mediaId
         tracks.firstOrNull { it.id == mediaId }
-            ?: onlineTracks.firstOrNull { "online_${it.id}" == mediaId }?.toLocalTrack()
+            ?: knownOnlineTracks[mediaId]?.toLocalTrack()
     }
 
     androidx.compose.runtime.CompositionLocalProvider(
@@ -229,8 +234,8 @@ fun HaruMusicApp(
             if (!showFullPlayer) {
                 Column {
                     if (currentTrack != null) {
-                        val miniArtworkUrl = remember(currentTrack.id, onlineTracks) {
-                            onlineTracks.firstOrNull { "online_${it.id}" == currentTrack.id }?.artworkUrl
+                        val miniArtworkUrl = remember(currentTrack.id, knownOnlineTracks) {
+                            knownOnlineTracks[currentTrack.id]?.artworkUrl
                         }
                         MiniPlayer(
                             track = currentTrack,
@@ -262,8 +267,8 @@ fun HaruMusicApp(
         }
     ) { contentPadding ->
         if (showFullPlayer && currentTrack != null) {
-            val currentArtworkUrl = remember(currentTrack.id, onlineTracks) {
-                onlineTracks.firstOrNull { "online_${it.id}" == currentTrack.id }?.artworkUrl
+            val currentArtworkUrl = remember(currentTrack.id, knownOnlineTracks) {
+                knownOnlineTracks[currentTrack.id]?.artworkUrl
             }
             FullPlayerScreen(
                 modifier = Modifier.padding(contentPadding),
@@ -327,7 +332,7 @@ fun HaruMusicApp(
                 AppTab.Playlists -> PlaylistsScreen(
                     modifier = contentModifier,
                     playlists = playlists,
-                    tracks = tracks + onlineTracks.map { it.toLocalTrack() },
+                    tracks = tracks + knownOnlineTracks.values.map { it.toLocalTrack() },
                     favoriteIds = favoriteIds,
                     onPlay = onPlay,
                     onToggleFavorite = onToggleFavorite,
@@ -909,15 +914,15 @@ private fun FullPlayerScreen(
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
-    var position by remember(controller) { mutableLongStateOf(controller?.currentPosition?.coerceAtLeast(0L) ?: 0L) }
+    var position by remember(controller, track.id) { mutableLongStateOf(controller?.currentPosition?.coerceAtLeast(0L) ?: 0L) }
     var duration by remember(controller, track.id) { mutableLongStateOf(track.durationMs) }
-    LaunchedEffect(controller, playbackRevision) {
+    LaunchedEffect(controller, playbackRevision, track.id) {
         while (true) {
             controller?.let { player ->
                 position = player.currentPosition.coerceAtLeast(0L)
                 duration = player.duration.takeIf { it > 0L } ?: track.durationMs
             }
-            delay(400)
+            delay(100)
         }
     }
 
@@ -928,24 +933,27 @@ private fun FullPlayerScreen(
     }
 
     var showLyrics by rememberSaveable { mutableStateOf(false) }
-    var lyricsText by remember(track.id) { mutableStateOf<String?>(null) }
+    var lyrics by remember(track.id) { mutableStateOf<SongLyrics?>(null) }
     var isLoadingLyrics by remember(track.id) { mutableStateOf(false) }
 
     LaunchedEffect(showLyrics, track.id) {
-        if (showLyrics && lyricsText == null && !isLoadingLyrics) {
+        if (showLyrics && lyrics == null) {
             isLoadingLyrics = true
-            lyricsText = com.harumusic.app.OnlineMusicService.fetchLyrics(track.title, track.artist)
-                ?: "Lirik tidak ditemukan untuk lagu ini."
-            isLoadingLyrics = false
+            try {
+                lyrics = com.harumusic.app.OnlineMusicService.fetchLyrics(track.title, track.artist, duration)
+            } finally {
+                isLoadingLyrics = false
+            }
         }
     }
-
     BackHandler(onBack = onBack)
     val shape = RoundedCornerShape(40.dp)
 
     val artwork: @Composable (Modifier) -> Unit = { artworkModifier ->
         when {
-            showLyrics -> LyricsBox(isLoadingLyrics, lyricsText, artworkModifier.aspectRatio(1f))
+            showLyrics -> androidx.compose.runtime.key(track.id) {
+                LyricsBox(isLoadingLyrics, lyrics, position, onSeek, artworkModifier.aspectRatio(1f))
+            }
             artworkUrl != null -> NetworkArtwork(artworkUrl, artworkModifier, 19.dp)
             else -> AlbumArtwork(track, artworkModifier.aspectRatio(1f), 19.dp)
         }
@@ -1023,7 +1031,9 @@ private fun FullPlayerScreen(
 @Composable
 private fun LyricsBox(
     isLoading: Boolean,
-    lyrics: String?,
+    lyrics: SongLyrics?,
+    positionMs: Long,
+    onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -1035,10 +1045,39 @@ private fun LyricsBox(
     ) {
         if (isLoading) {
             CircularProgressIndicator()
+        } else if (lyrics != null && lyrics.lines.any { it.text.isNotBlank() }) {
+            val listState = rememberLazyListState()
+            val activeIndex = lyrics.lines.activeAt(positionMs)
+            LaunchedEffect(activeIndex) {
+                listState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                contentPadding = PaddingValues(vertical = 12.dp)
+            ) {
+                items(lyrics.lines.size) { index ->
+                    val line = lyrics.lines[index]
+                    if (line.text.isNotBlank()) {
+                        val active = index == activeIndex
+                        Text(
+                            text = line.text,
+                            modifier = Modifier.fillMaxWidth().clickable { onSeek(line.timeMs) }
+                                .padding(vertical = 8.dp),
+                            color = if (active) Color.White else Color(0xFF9A969E),
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 19.sp,
+                            lineHeight = 25.sp
+                        )
+                    } else {
+                        Spacer(Modifier.height(12.dp))
+                    }
+                }
+            }
         } else {
             Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                 Text(
-                    text = lyrics ?: "Lirik tidak tersedia.",
+                    text = lyrics?.plain ?: "Lirik tidak tersedia.",
                     color = Color(0xFFE5E5EA),
                     fontSize = 15.sp,
                     lineHeight = 22.sp
