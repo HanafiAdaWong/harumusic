@@ -82,11 +82,14 @@ class MainActivity : ComponentActivity() {
             val saved = withContext(Dispatchers.IO) {
                 Triple(trackStore.loadTracks(), trackStore.favoriteIds(), trackStore.loadPlaylists())
             }
+            val savedOnline = withContext(Dispatchers.IO) { trackStore.loadSavedOnlineTracks() }
             tracks.clear()
             tracks.addAll(saved.first)
             favoriteIds = saved.second
             playlists.clear()
             playlists.addAll(saved.third)
+            val existingOnlineIds = onlineTracks.map { it.id }.toSet()
+            onlineTracks.addAll(savedOnline.filter { it.id !in existingOnlineIds })
             isLibraryLoading = false
         }
 
@@ -158,6 +161,7 @@ class MainActivity : ComponentActivity() {
                                     var finalPlaylists = created
                                     if (newPl != null) {
                                         imported.forEach { t ->
+                                            trackStore.saveOnlineTrackMeta(t)
                                             finalPlaylists = trackStore.addTrackToPlaylist(newPl.id, "online_${t.id}")
                                         }
                                     }

@@ -100,6 +100,39 @@ class LocalTrackStore(context: Context) {
         preferences.edit().putStringSet(FAVORITES_KEY, favorites).apply()
     }
 
+    fun saveOnlineTrackMeta(track: OnlineTrack) {
+        val obj = org.json.JSONObject().apply {
+            put("id", track.id)
+            put("title", track.title)
+            put("artist", track.artist)
+            put("album", track.album)
+            put("durationMs", track.durationMs)
+            put("artworkUrl", track.artworkUrl ?: "")
+            put("streamUrl", track.streamUrl)
+        }
+        preferences.edit().putString("online_meta_online_${track.id}", obj.toString()).commit()
+    }
+
+    fun loadSavedOnlineTracks(): List<OnlineTrack> {
+        return preferences.all.entries.mapNotNull { (key, value) ->
+            if (!key.startsWith("online_meta_") || value !is String) return@mapNotNull null
+            try {
+                val obj = org.json.JSONObject(value)
+                OnlineTrack(
+                    id = obj.getString("id"),
+                    title = obj.optString("title", "Unknown"),
+                    artist = obj.optString("artist", "YouTube Music"),
+                    album = obj.optString("album", "Playlist"),
+                    durationMs = obj.optLong("durationMs", 0L),
+                    artworkUrl = obj.optString("artworkUrl").takeIf { it.isNotBlank() },
+                    streamUrl = obj.getString("streamUrl")
+                )
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
     fun loadPlaylists(): List<UserPlaylist> {
         val raw = preferences.getString("playlists_json", null) ?: return emptyList()
         return try {
