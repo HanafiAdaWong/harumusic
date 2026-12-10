@@ -102,16 +102,17 @@ app.get('/api/import-playlist', async (req, res) => {
   try {
     const ytListMatch = rawUrl.match(/[?&]list=([a-zA-Z0-9_-]+)/);
     if (ytListMatch) {
-      const list = await ytSearch({ listId: ytListMatch[1] });
-      const videos = (list.videos || []).slice(0, 500).map(v => ({
-        id: v.videoId,
-        title: v.title,
+      const list = await ytdl.getPlaylist(ytListMatch[1]);
+      const items = list.videos || list.items || [];
+      const videos = items.slice(0, 500).map(v => ({
+        id: v.id || v.videoId,
+        title: v.title || 'Unknown Title',
         artist: v.author?.name || 'YouTube',
         album: list.title || 'YouTube Playlist',
-        durationMs: (v.duration?.seconds || 0) * 1000,
-        artworkUrl: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
-        streamUrl: `/api/stream/${v.videoId}`
-      }));
+        durationMs: (v.durationSec || v.seconds || 0) * 1000,
+        artworkUrl: v.thumbnails?.[0]?.url || v.thumbnail || `https://i.ytimg.com/vi/${v.id || v.videoId}/hqdefault.jpg`,
+        streamUrl: `/api/stream/${v.id || v.videoId}`
+      })).filter(v => v.id);
       return res.json({ name: list.title || 'YouTube Playlist', data: videos });
     }
 
