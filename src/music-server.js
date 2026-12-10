@@ -101,7 +101,7 @@ app.get('/api/import-playlist', async (req, res) => {
     const ytListMatch = rawUrl.match(/[?&]list=([a-zA-Z0-9_-]+)/);
     if (ytListMatch) {
       const list = await ytSearch({ listId: ytListMatch[1] });
-      const videos = (list.videos || []).slice(0, 100).map(v => ({
+      const videos = (list.videos || []).slice(0, 500).map(v => ({
         id: v.videoId,
         title: v.title,
         artist: v.author?.name || 'YouTube',
@@ -129,7 +129,7 @@ app.get('/api/import-playlist', async (req, res) => {
         const entity = nextData?.props?.pageProps?.state?.data?.entity;
         if (entity?.name) playlistName = entity.name;
         const trackList = entity?.trackList || [];
-        for (const t of trackList.slice(0, 100)) {
+        for (const t of trackList.slice(0, 500)) {
           if (t.title) {
             queries.push(`${t.title} ${t.subtitle || ''}`.trim());
           }

@@ -984,11 +984,15 @@ private fun FullPlayerScreen(
                                 duration = duration,
                                 isPlaying = isPlaying,
                                 isFavorite = isFavorite,
+                                shuffleEnabled = shuffleEnabled,
+                                repeatMode = repeatMode,
                                 showLyrics = showLyrics,
                                 volumeFraction = volumeFraction,
                                 onToggleLyrics = { showLyrics = !showLyrics },
                                 onSeek = onSeek,
                                 onToggleFavorite = onToggleFavorite,
+                                onToggleShuffle = onToggleShuffle,
+                                onCycleRepeat = onCycleRepeat,
                                 onPrevious = onPrevious,
                                 onTogglePlayback = onTogglePlayback,
                                 onNext = onNext,
@@ -1030,11 +1034,15 @@ private fun FullPlayerScreen(
                             duration = duration,
                             isPlaying = isPlaying,
                             isFavorite = isFavorite,
+                            shuffleEnabled = shuffleEnabled,
+                            repeatMode = repeatMode,
                             showLyrics = showLyrics,
                             volumeFraction = volumeFraction,
                             onToggleLyrics = { showLyrics = !showLyrics },
                             onSeek = onSeek,
                             onToggleFavorite = onToggleFavorite,
+                            onToggleShuffle = onToggleShuffle,
+                            onCycleRepeat = onCycleRepeat,
                             onPrevious = onPrevious,
                             onTogglePlayback = onTogglePlayback,
                             onNext = onNext,
@@ -1085,11 +1093,15 @@ private fun PlayerControlsContent(
     duration: Long,
     isPlaying: Boolean,
     isFavorite: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
     showLyrics: Boolean,
     volumeFraction: Float,
     onToggleLyrics: () -> Unit,
     onSeek: (Long) -> Unit,
     onToggleFavorite: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
     onPrevious: () -> Unit,
     onTogglePlayback: () -> Unit,
     onNext: () -> Unit,
@@ -1161,7 +1173,20 @@ private fun PlayerControlsContent(
         IconButton(onClick = onNext) {
             Icon(Icons.Rounded.FastForward, contentDescription = "Berikutnya", tint = Color.White, modifier = Modifier.size(34.dp))
         }
-        Spacer(Modifier.size(48.dp))
+        IconButton(onClick = onToggleShuffle) {
+            Icon(
+                Icons.Rounded.Shuffle,
+                contentDescription = "Putar Acak",
+                tint = if (shuffleEnabled) Color(0xFF1DB954) else Color(0xFFAEAEB2)
+            )
+        }
+        IconButton(onClick = onCycleRepeat) {
+            Icon(
+                if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+                contentDescription = "Ulangi Lagu",
+                tint = if (repeatMode != Player.REPEAT_MODE_OFF) Color(0xFF1DB954) else Color(0xFFAEAEB2)
+            )
+        }
     }
     Row(
         modifier = Modifier.fillMaxWidth(),
