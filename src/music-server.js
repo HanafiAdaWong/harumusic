@@ -31,8 +31,8 @@ app.get('/', (req, res) => {
 
 app.get('/api/version', (req, res) => {
   res.json({
-    versionCode: 7,
-    versionName: '0.7.0',
+    versionCode: 8,
+    versionName: '0.7.1',
     apkUrl: '/download'
   });
 });
