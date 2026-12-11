@@ -10,5 +10,6 @@ data class LocalTrack(
     val album: String,
     val mimeType: String,
     val durationMs: Long,
-    val artwork: ByteArray?
+    val artwork: ByteArray?,
+    val artworkUrl: String? = null
 )

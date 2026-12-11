@@ -75,7 +75,7 @@ import androidx.compose.material.icons.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.material.icons.rounded.Speaker
+import androidx.compose.ui.draw.blur
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.VolumeDown
@@ -112,6 +112,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -418,7 +419,7 @@ private fun HomeScreen(
             item {
                 Text("Musik di perangkat", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
             }
-            items(tracks.take(8), key = { it.id }) { track ->
+            items(tracks, key = { it.id }) { track ->
                 TrackRow(
                     track = track,
                     isFavorite = track.id in favoriteIds,
@@ -833,15 +834,11 @@ private fun PlaylistsScreen(
     }
 }
 
-private val artworkCache = mutableMapOf<String, ImageBitmap>()
+private val artworkCache = android.util.LruCache<String, ImageBitmap>(40)
 
 @Composable
-private fun NetworkArtwork(
-    url: String?,
-    modifier: Modifier = Modifier,
-    corner: Dp = 12.dp
-) {
-    var bitmap by remember(url) { mutableStateOf(url?.let { artworkCache[it] }) }
+private fun rememberOnlineArtwork(url: String?): ImageBitmap? {
+    var bitmap by remember(url) { mutableStateOf(url?.let { artworkCache.get(it) }) }
     LaunchedEffect(url) {
         if (url != null && bitmap == null) {
             val loaded = withContext(Dispatchers.IO) {
@@ -852,7 +849,7 @@ private fun NetworkArtwork(
                     }
                     try {
                         if (conn.responseCode in 200..299) {
-                            BitmapFactory.decodeStream(conn.inputStream)?.asImageBitmap()
+                            conn.inputStream.use { BitmapFactory.decodeStream(it)?.asImageBitmap() }
                         } else null
                     } finally {
                         conn.disconnect()
@@ -860,11 +857,21 @@ private fun NetworkArtwork(
                 }.getOrNull()
             }
             if (loaded != null) {
-                artworkCache[url] = loaded
+                artworkCache.put(url, loaded)
                 bitmap = loaded
             }
         }
     }
+    return bitmap
+}
+
+@Composable
+private fun NetworkArtwork(
+    url: String?,
+    modifier: Modifier = Modifier,
+    corner: Dp = 12.dp
+) {
+    val bitmap = rememberOnlineArtwork(url)
     Box(
         modifier = modifier
             .aspectRatio(1f)
@@ -947,6 +954,10 @@ private fun FullPlayerScreen(
         }
     }
     BackHandler(onBack = onBack)
+    val onlineBackground = rememberOnlineArtwork(artworkUrl)
+    val cover = remember(track.artwork, onlineBackground) {
+        onlineBackground ?: track.artwork?.let { BitmapFactory.decodeByteArray(it, 0, it.size)?.asImageBitmap() }
+    }
     val shape = RoundedCornerShape(40.dp)
 
     val artwork: @Composable (Modifier) -> Unit = { artworkModifier ->
@@ -987,15 +998,21 @@ private fun FullPlayerScreen(
 
     Box(
         modifier = modifier.fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF37313D), Color(0xFF101420), Color(0xFF382522))))
-            .padding(horizontal = 28.dp, vertical = 12.dp),
+            .background(Brush.linearGradient(listOf(Color(0xFF37313D), Color(0xFF101420), Color(0xFF382522)))),
         contentAlignment = Alignment.Center
     ) {
+        cover?.let {
+            val softCover = remember(it) {
+                android.graphics.Bitmap.createScaledBitmap(it.asAndroidBitmap(), 12, 12, true).asImageBitmap()
+            }
+            Image(softCover, null, Modifier.matchParentSize().blur(56.dp), contentScale = ContentScale.Crop)
+            Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.49f)))
+        }
         Card(
             colors = CardDefaults.cardColors(containerColor = Color.Transparent),
             border = BorderStroke(1.dp, Color(0xFF454047)),
             shape = shape,
-            modifier = Modifier.widthIn(max = if (isLandscape) 760.dp else 376.dp)
+            modifier = Modifier.padding(horizontal = 28.dp, vertical = 12.dp).widthIn(max = if (isLandscape) 760.dp else 376.dp)
                 .fillMaxWidth().shadow(22.dp, shape)
         ) {
             val panel = Modifier.fillMaxWidth()
@@ -1206,8 +1223,8 @@ private fun PlayerControlsContent(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(Icons.Rounded.Speaker, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
-            Text("Audio", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Image(painterResource(R.drawable.harumusic_logo), contentDescription = null, modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)))
+            Text("Haru", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

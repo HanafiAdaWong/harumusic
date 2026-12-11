@@ -20,7 +20,15 @@ class LocalTrackStore(context: Context) {
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
 
-    fun loadTracks(): List<LocalTrack> = readSavedUris().mapNotNull { savedUri ->
+    fun loadTracks(): List<LocalTrack> = readSavedUris().mapNotNull(::loadTrack)
+
+    suspend fun loadTracksInBatches(onBatch: suspend (List<LocalTrack>) -> Unit) {
+        readSavedUris().chunked(12).forEach { batch ->
+            onBatch(batch.mapNotNull(::loadTrack))
+        }
+    }
+
+    private fun loadTrack(savedUri: String): LocalTrack? {
         val uri = Uri.parse(savedUri)
         val metaJson = preferences.getString("dl_meta_$savedUri", null)
         if (metaJson != null) {
@@ -28,20 +36,20 @@ class LocalTrackStore(context: Context) {
                 val obj = org.json.JSONObject(metaJson)
                 val artB64 = obj.optString("artwork", "")
                 val artBytes = if (artB64.isNotEmpty()) android.util.Base64.decode(artB64, android.util.Base64.DEFAULT) else null
-                return@mapNotNull LocalTrack(
+                return LocalTrack(
                     id = savedUri,
                     uri = uri,
                     title = obj.optString("title", "Unknown"),
                     artist = obj.optString("artist", "Unknown Artist"),
                     album = obj.optString("album", "HaruMusic"),
-                    mimeType = "audio/mpeg",
+                    mimeType = obj.optString("mimeType", "audio/mpeg"),
                     durationMs = obj.optLong("durationMs", 0L),
                     artwork = artBytes
                 )
             } catch (_: Exception) { }
         }
-        try {
-            readTrack(uri)
+        return try {
+            readTrack(uri).also(::cacheLocalTrack)
         } catch (error: Exception) {
             Log.e(TAG, "Tidak dapat membaca audio lokal $savedUri", error)
             null
@@ -55,23 +63,28 @@ class LocalTrackStore(context: Context) {
             savedUris.add(uriString)
             saveUris(savedUris)
         }
+        cacheLocalTrack(track)
+    }
+
+    private fun cacheLocalTrack(track: LocalTrack) {
         val obj = org.json.JSONObject().apply {
+            put("mimeType", track.mimeType)
             put("title", track.title)
             put("artist", track.artist)
             put("album", track.album)
             put("durationMs", track.durationMs)
-            val compressed = compressArtwork(track.artwork)
+            val compressed = track.artwork
             if (compressed != null) {
                 put("artwork", android.util.Base64.encodeToString(compressed, android.util.Base64.DEFAULT))
             }
         }
-        preferences.edit().putString("dl_meta_$uriString", obj.toString()).apply()
+        preferences.edit().putString("dl_meta_${track.uri}", obj.toString()).apply()
     }
 
     fun addTrack(uri: Uri): LocalTrack {
         val savedUris = readSavedUris().toMutableList()
         val uriString = uri.toString()
-        val track = readTrack(uri)
+        val track = readTrack(uri).also(::cacheLocalTrack)
         if (uriString !in savedUris) {
             savedUris.add(uriString)
             saveUris(savedUris)

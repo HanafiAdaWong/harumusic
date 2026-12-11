@@ -28,7 +28,8 @@ data class OnlineTrack(
         album = album,
         mimeType = "audio/mpeg",
         durationMs = durationMs,
-        artwork = null
+        artwork = null,
+        artworkUrl = artworkUrl
     )
 }
 

@@ -31,8 +31,8 @@ app.get('/', (req, res) => {
 
 app.get('/api/version', (req, res) => {
   res.json({
-    versionCode: 6,
-    versionName: '0.6.0',
+    versionCode: 7,
+    versionName: '0.7.0',
     apkUrl: '/download'
   });
 });
@@ -178,7 +178,6 @@ app.get('/api/stream/:id', async (req, res) => {
   const videoId = req.params.id;
   try {
     res.setHeader('Content-Type', 'audio/mp4');
-    res.setHeader('Accept-Ranges', 'bytes');
     const stream = ytdl.download(videoId, {
       filter: { hasAudio: true, hasVideo: false },
       quality: 'highestaudio'
@@ -186,8 +185,11 @@ app.get('/api/stream/:id', async (req, res) => {
     stream.on('error', (err) => {
       if (!res.headersSent) {
         res.status(500).json({ error: err.message });
+      } else {
+        res.destroy(err);
       }
     });
+    res.once('close', () => stream.destroy());
     stream.pipe(res);
   } catch (err) {
     if (!res.headersSent) {

@@ -80,15 +80,21 @@ class MainActivity : ComponentActivity() {
         }
 
         lifecycleScope.launch {
-            val saved = withContext(Dispatchers.IO) {
-                Triple(trackStore.loadTracks(), trackStore.favoriteIds(), trackStore.loadPlaylists())
+            withContext(Dispatchers.IO) {
+                trackStore.loadTracksInBatches { batch ->
+                    withContext(Dispatchers.Main) {
+                        tracks.addAll(batch.filter { item -> tracks.none { it.id == item.id } })
+                        if (tracks.isNotEmpty()) isLibraryLoading = false
+                    }
+                }
             }
-            val savedOnline = withContext(Dispatchers.IO) { trackStore.loadSavedOnlineTracks() }
-            tracks.clear()
-            tracks.addAll(saved.first)
-            favoriteIds = saved.second
+            isLibraryLoading = false
+            val (favorites, storedPlaylists, savedOnline) = withContext(Dispatchers.IO) {
+                Triple(trackStore.favoriteIds(), trackStore.loadPlaylists(), trackStore.loadSavedOnlineTracks())
+            }
+            favoriteIds = favorites
             playlists.clear()
-            playlists.addAll(saved.third)
+            playlists.addAll(storedPlaylists)
             val existingOnlineIds = savedOnlineTracks.map { it.id }.toSet()
             savedOnlineTracks.addAll(savedOnline.filter { it.id !in existingOnlineIds })
             isLibraryLoading = false
@@ -315,6 +321,7 @@ class MainActivity : ComponentActivity() {
                 .setTitle(item.title)
                 .setArtist(item.artist)
                 .setAlbumTitle(item.album)
+            item.artworkUrl?.let { metadataBuilder.setArtworkUri(Uri.parse(it)) }
             item.artwork?.let {
                 metadataBuilder.setArtworkData(it, MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             }
@@ -340,6 +347,7 @@ class MainActivity : ComponentActivity() {
         } else if (activeController.mediaItemCount == 0) {
             tracks.firstOrNull()?.let { playTrack(it, tracks) }
         } else {
+            if (activeController.playbackState == Player.STATE_IDLE) activeController.prepare()
             activeController.play()
         }
     }
